@@ -16,6 +16,7 @@ import ManageTimetable from "./pages/ManageTimetable";
 import Timetable from "./pages/Timetable";
 import AIChat from "./pages/AIChat";
 import IndoorMap from "./pages/IndoorMap";
+import Campus3DMap from "./pages/Campus3DMap";
 import BuildingMap from "./pages/BuildingMap";
 import FindClassroom from "./pages/FindClassroom";
 import Explore from "./pages/Explore";
@@ -44,10 +45,10 @@ export default function App() {
       <Route path="/home" element={<ProtectedRoute allow={["student","faculty","admin"]}><StudentDashboard /></ProtectedRoute>} />
       <Route path="/student" element={<ProtectedRoute allow={["student"]}><StudentDashboard /></ProtectedRoute>} />
       <Route path="/student/timetable" element={<ProtectedRoute allow={["student","faculty"]}><Timetable /></ProtectedRoute>} />
-      <Route path="/student/map" element={<ProtectedRoute allow={["student","faculty","admin"]}><BuildingMap /></ProtectedRoute>} />
+      <Route path="/student/map" element={<ProtectedRoute allow={["student","faculty","admin"]}><Campus3DMap /></ProtectedRoute>} />
 
       <Route path="/explore" element={<ProtectedRoute allow={["student","faculty","admin"]}><Explore /></ProtectedRoute>} />
-      <Route path="/map" element={<ProtectedRoute allow={["student","faculty","admin"]}><BuildingMap /></ProtectedRoute>} />
+      <Route path="/map" element={<ProtectedRoute allow={["student","faculty","admin"]}><Campus3DMap /></ProtectedRoute>} />
       <Route path="/find-classroom" element={<ProtectedRoute allow={["student","faculty","admin"]}><FindClassroom /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute allow={["student","faculty","admin"]}><Notifications /></ProtectedRoute>} />
       <Route path="/events" element={<ProtectedRoute allow={["student","faculty","admin"]}><Events /></ProtectedRoute>} />
