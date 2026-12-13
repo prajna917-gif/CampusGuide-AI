@@ -126,7 +126,9 @@ function saveLocalTimetable(rows) {
 
 function seedDemoTimetable() {
   const existing = getLocalTimetable();
-  if (existing.length > 0) return;
+  const demoClassKey = { year: 3, branch: "CSE", section: "B", semester: 5 };
+  const hasDemoData = existing.some((r) => sameClass(r, demoClassKey));
+  if (hasDemoData) return;
 
   const demoData = [
     { id: 1, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
