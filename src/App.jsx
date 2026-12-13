@@ -27,6 +27,7 @@ import ManageEvents from "./pages/ManageEvents";
 import QRGenerator from "./pages/QRGenerator";
 import ManageUsers from "./pages/ManageUsers";
 import ActivityLog from "./pages/ActivityLog";
+import ManageClassRepresentatives from "./pages/ManageClassRepresentatives";
 import RequestChange from "./pages/RequestChange";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
@@ -65,7 +66,8 @@ export default function App() {
        <Route path="/admin/locations" element={<ProtectedRoute allow={["admin"]}><ManageLocations /></ProtectedRoute>} />
        <Route path="/admin/qr-generator" element={<ProtectedRoute allow={["admin"]}><QRGenerator /></ProtectedRoute>} />
        <Route path="/admin/users" element={<ProtectedRoute allow={["admin"]}><ManageUsers /></ProtectedRoute>} />
-       <Route path="/admin/activity" element={<ProtectedRoute allow={["admin"]}><ActivityLog /></ProtectedRoute>} />
+        <Route path="/admin/activity" element={<ProtectedRoute allow={["admin"]}><ActivityLog /></ProtectedRoute>} />
+        <Route path="/admin/class-representatives" element={<ProtectedRoute allow={["admin"]}><ManageClassRepresentatives /></ProtectedRoute>} />
 
       <Route path="/profile" element={<ProtectedRoute allow={["student","faculty","admin"]}><Profile /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute allow={["student","faculty","admin"]}><Settings /></ProtectedRoute>} />

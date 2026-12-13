@@ -17,6 +17,7 @@ import {
   toHHMM,
   TIMETABLE_DAYS,
 } from "../services/timetableService";
+import { getMyClassGroup, updateClassStatus } from "../services/classRepresentativeService";
 
 function groupByDay(rows) {
   return rows.reduce((acc, row) => {
@@ -177,6 +178,9 @@ export default function StudentDashboard() {
     status: "ready",
   });
   const [now, setNow] = useState(() => new Date());
+  const [classGroup, setClassGroup] = useState(null);
+  const [classGroupError, setClassGroupError] = useState("");
+  const [savingClassStatus, setSavingClassStatus] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
@@ -207,6 +211,29 @@ export default function StudentDashboard() {
   useEffect(() => {
     loadTimetable();
   }, [loadTimetable]);
+
+  useEffect(() => {
+    let active = true;
+    if (profile?.role !== "student") return undefined;
+    getMyClassGroup(profile)
+      .then((group) => { if (active) setClassGroup(group); })
+      .catch((error) => { if (active) setClassGroupError(error.message || "Class status unavailable"); });
+    return () => { active = false; };
+  }, [profile]);
+
+  async function handleClassStatusChange(event) {
+    if (!classGroup) return;
+    setSavingClassStatus(true);
+    setClassGroupError("");
+    try {
+      const updated = await updateClassStatus(classGroup.id, event.target.value);
+      setClassGroup(updated);
+    } catch (error) {
+      setClassGroupError(error.message || "Could not update class status");
+    } finally {
+      setSavingClassStatus(false);
+    }
+  }
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60000);
@@ -261,6 +288,22 @@ export default function StudentDashboard() {
 
       {!loading && status === "ready" && (
         <TodayTimetablePanel timetableRows={rows} classKey={classKey} now={now} />
+      )}
+
+      {classGroup?.cr_id === profile?.id && (
+        <div className="cg-card" style={{ marginBottom: "18px", padding: "18px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "16px", alignItems: "center", flexWrap: "wrap" }}>
+            <div>
+              <h3 style={{ margin: 0 }}>Class status</h3>
+              <p className="cg-muted" style={{ margin: "4px 0 0" }}>You are the CR for this class. Keep classmates updated.</p>
+            </div>
+            <select value={classGroup.class_status} onChange={handleClassStatusChange} disabled={savingClassStatus}>
+              <option value="empty">Empty</option>
+              <option value="has_class">Has class</option>
+            </select>
+          </div>
+          {classGroupError && <p style={{ color: "#b91c1c", marginBottom: 0 }}>{classGroupError}</p>}
+        </div>
       )}
 
       {loading && (

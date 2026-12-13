@@ -124,6 +124,62 @@ function saveLocalTimetable(rows) {
   }
 }
 
+function seedDemoTimetable() {
+  const existing = getLocalTimetable();
+  if (existing.length > 0) return;
+
+  const demoData = [
+    { id: 1, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
+    { id: 2, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
+    { id: 3, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
+    { id: 4, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
+    { id: 5, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "CN Lab", faculty: "Dr. Rajesh K", room: "Lab 3", subject_code: "CS501L" },
+    { id: 6, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "CN Lab", faculty: "Dr. Rajesh K", room: "Lab 3", subject_code: "CS501L" },
+
+    { id: 7, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
+    { id: 8, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
+    { id: 9, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
+    { id: 10, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
+    { id: 11, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "DBMS Lab", faculty: "Prof. Anita S", room: "Lab 2", subject_code: "CS502L" },
+    { id: 12, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "DBMS Lab", faculty: "Prof. Anita S", room: "Lab 2", subject_code: "CS502L" },
+
+    { id: 13, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
+    { id: 14, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
+    { id: 15, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
+    { id: 16, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
+    { id: 17, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "OS Lab", faculty: "Dr. Vikram P", room: "Lab 1", subject_code: "CS503L" },
+    { id: 18, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "OS Lab", faculty: "Dr. Vikram P", room: "Lab 1", subject_code: "CS503L" },
+
+    { id: 19, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
+    { id: 20, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
+    { id: 21, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
+    { id: 22, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
+    { id: 23, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "WT Lab", faculty: "Prof. Arun M", room: "Lab 3", subject_code: "CS505L" },
+    { id: 24, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "WT Lab", faculty: "Prof. Arun M", room: "Lab 3", subject_code: "CS505L" },
+
+    { id: 25, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
+    { id: 26, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
+    { id: 27, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
+    { id: 28, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
+    { id: 29, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "Project Work", faculty: "Prof. Meera N", room: "204", subject_code: "CS506" },
+    { id: 30, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "Project Work", faculty: "Prof. Meera N", room: "204", subject_code: "CS506" },
+
+    { id: 31, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Seminar", faculty: "Dr. Rajesh K", room: "Seminar Hall", subject_code: "CS507" },
+    { id: 32, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Seminar", faculty: "Dr. Rajesh K", room: "Seminar Hall", subject_code: "CS507" },
+    { id: 33, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Elective - AI/ML", faculty: "Prof. Arun M", room: "204", subject_code: "CS508" },
+    { id: 34, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Elective - AI/ML", faculty: "Prof. Arun M", room: "204", subject_code: "CS508" },
+  ];
+
+  const withTimestamps = demoData.map((d, i) => ({
+    ...d,
+    created_at: new Date(Date.now() + i).toISOString(),
+    updated_at: new Date(Date.now() + i).toISOString(),
+  }));
+
+  saveLocalTimetable(withTimestamps);
+  return withTimestamps;
+}
+
 function sameClass(row, cls) {
   return (
     toNum(row.year) === cls.year &&
@@ -252,6 +308,8 @@ export async function getTimetableForClass(cls) {
     // Table not deployed yet, or RLS denied (demo logins).
     console.warn("Timetable DB read failed, using local cache:", err.message);
   }
+
+  seedDemoTimetable();
 
   return {
     rows: sortRows(getLocalTimetable().filter((r) => sameClass(r, cls))),

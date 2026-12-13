@@ -19,6 +19,7 @@ const QUICK_ACTIONS = [
   { label: "Notifications", desc: "Create & send notifications", icon: "bell", color: "icon-purple", href: "/admin/notifications" },
   { label: "QR Generator", desc: "Generate & print room QR codes", icon: "spark", color: "icon-pink", href: "/admin/qr-generator" },
   { label: "Activity Log", desc: "View recent platform activity", icon: "clock", color: "icon-blue", href: "/admin/activity" },
+  { label: "Class Representatives", desc: "Assign one CR per class", icon: "users", color: "icon-green", href: "/admin/class-representatives" },
 ];
 
 const RECENT_CHANGES = [
