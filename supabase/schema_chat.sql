@@ -3,15 +3,51 @@
 -- Safe to re-run (all statements are idempotent).
 
 -- ============================================
+-- CONVERSATIONS
+--    One row per chat thread. title defaults to
+--    "New chat" until the first message is sent.
+-- ============================================
+create table if not exists public.conversations (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid()
+    references auth.users(id) on delete cascade,
+  title text not null default 'New chat',
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+alter table public.conversations enable row level security;
+
+drop policy if exists "users read own conversations" on public.conversations;
+create policy "users read own conversations" on public.conversations
+  for select using (auth.uid() = user_id);
+
+drop policy if exists "users insert own conversations" on public.conversations;
+create policy "users insert own conversations" on public.conversations
+  for insert with check (auth.uid() = user_id);
+
+drop policy if exists "users update own conversations" on public.conversations;
+create policy "users update own conversations" on public.conversations
+  for update using (auth.uid() = user_id);
+
+drop policy if exists "users delete own conversations" on public.conversations;
+create policy "users delete own conversations" on public.conversations
+  for delete using (auth.uid() = user_id);
+
+create index if not exists idx_conversations_user
+  on public.conversations (user_id, updated_at desc);
+
+-- ============================================
 -- CHAT MESSAGES
---    One row per message. user_id defaults to the
---    logged-in user, so a message can never be
---    written on someone else's behalf.
+--    One row per message. conversation_id scopes
+--    messages to a thread so history works like
+--    ChatGPT (previous chats persist).
 -- ============================================
 create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid()
     references auth.users(id) on delete cascade,
+  conversation_id uuid references public.conversations(id) on delete cascade,
   role text not null check (role in ('user', 'assistant')),
   content text not null,
   created_at timestamptz default now()
@@ -19,32 +55,33 @@ create table if not exists public.chat_messages (
 
 alter table public.chat_messages enable row level security;
 
--- Users may only ever see their own conversation.
 drop policy if exists "users read own messages" on public.chat_messages;
 create policy "users read own messages" on public.chat_messages
   for select using (auth.uid() = user_id);
 
--- Users may only insert a message attributed to themselves.
 drop policy if exists "users insert own messages" on public.chat_messages;
 create policy "users insert own messages" on public.chat_messages
   for insert with check (auth.uid() = user_id);
 
--- "Clear chat" deletes only the caller's own rows.
 drop policy if exists "users delete own messages" on public.chat_messages;
 create policy "users delete own messages" on public.chat_messages
   for delete using (auth.uid() = user_id);
 
--- History is always loaded oldest-first for the current user.
-create index if not exists idx_chat_messages_user
-  on public.chat_messages (user_id, created_at);
+create index if not exists idx_chat_messages_user_conv
+  on public.chat_messages (user_id, conversation_id, created_at);
 
 -- ============================================
 -- REALTIME
---    Lets a conversation update live if it is
---    open on more than one device.
 -- ============================================
 do $$
 begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public'
+      and tablename = 'conversations'
+  ) then
+    alter publication supabase_realtime add table public.conversations;
+  end if;
   if not exists (
     select 1 from pg_publication_tables
     where pubname = 'supabase_realtime' and schemaname = 'public'

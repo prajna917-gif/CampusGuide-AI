@@ -6915,6 +6915,213 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
 }
 
 /* ============================================================
+   AI CHAT — CONVERSATION SIDEBAR (ChatGPT-style)
+   ============================================================ */
+
+.chat-sidebar {
+  width: 320px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-sidebar-header {
+  padding: 16px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8fafc;
+}
+
+.chat-new-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+  justify-content: center;
+}
+
+.chat-new-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.chat-new-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.chat-conv-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.chat-conv-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: #64748b;
+}
+
+.chat-conv-empty p {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+
+.chat-conv-empty-hint {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.chat-conv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: #334155;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  width: 100%;
+  text-align: left;
+}
+
+.chat-conv-item:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.chat-conv-item.active {
+  background: #eff6ff;
+  border-left-color: #2563eb;
+  color: #0f172a;
+  font-weight: 500;
+}
+
+.chat-conv-item.active .chat-conv-title {
+  color: #0f172a;
+}
+
+.chat-conv-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+}
+
+.chat-conv-date {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.chat-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 20px;
+  color: #64748b;
+}
+
+.chat-empty-state h3 {
+  margin: 0 0 6px;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.chat-empty-state p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+/* ============================================================
+   AI CHAT — PAGE LAYOUT (desktop: sidebar + main)
+   ============================================================ */
+
+.chat-page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 132px);
+  min-height: 460px;
+  max-width: none;
+  margin: 0 auto;
+}
+
+.chat-page .chat-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  background: #ffffff;
+}
+
+.chat-page .chat-panel .chat-messages {
+  padding: 20px;
+  gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .chat-page {
+    height: calc(100vh - 68px - 84px);
+    min-height: 380px;
+  }
+
+  .chat-page .chat-panel {
+    flex-direction: column;
+  }
+
+  .chat-sidebar {
+    width: 100%;
+    height: 200px;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .chat-bubble {
+    max-width: 88%;
+  }
+}
+
+/* ============================================================
    ENTRY FLOW — SPLASH / ONBOARDING / LOGIN
    Matches existing CampusGuide AI palette:
      primary blue #2563EB

@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
   }
   const user = authData.user;
 
-  let body: { content?: unknown };
+  let body: { content?: unknown; conversation_id?: string | null };
   try {
     body = await req.json();
   } catch {
@@ -86,6 +86,32 @@ Deno.serve(async (req) => {
   }
   if (content.length > 4000) {
     return jsonResponse({ error: "Message is too long" }, 400, corsHeaders);
+  }
+
+  // Resolve or create a conversation for this message.
+  let conversationId = body.conversation_id ?? null;
+  if (conversationId) {
+    const { data: conv, error: convErr } = await supabaseAdmin
+      .from("conversations")
+      .select("id")
+      .eq("id", conversationId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (convErr || !conv) {
+      conversationId = null;
+    }
+  }
+
+  if (!conversationId) {
+    const { data: newConv, error: newErr } = await supabaseAdmin
+      .from("conversations")
+      .insert({ user_id: user.id, title: "New chat" })
+      .select("id")
+      .single();
+    if (newErr) {
+      return jsonResponse({ error: "Could not create conversation." }, 500, corsHeaders);
+    }
+    conversationId = newConv.id;
   }
 
   // The caller's own class context, so answers can be relevant to their
@@ -108,11 +134,12 @@ Deno.serve(async (req) => {
     ? `\n\nThe user's profile — ${contextParts.join(", ")}.`
     : "";
 
-  // Recent conversation history (server-side, scoped to this user).
+  // Recent conversation history scoped to this conversation.
   const { data: history } = await supabaseAdmin
     .from("chat_messages")
     .select("role, content")
     .eq("user_id", user.id)
+    .eq("conversation_id", conversationId)
     .order("created_at", { ascending: true })
     .limit(20);
 
@@ -165,12 +192,18 @@ Deno.serve(async (req) => {
       ? aiData.choices[0].message.content.trim()
       : "Sorry, I could not get a response right now.";
 
-  // Persist the exchange. Done server-side so the assistant message is
-  // attributed correctly and cannot be forged by a client.
+  // Persist the exchange with conversation_id. Done server-side so the
+  // assistant message is attributed correctly and cannot be forged.
   await supabaseAdmin.from("chat_messages").insert([
-    { user_id: user.id, role: "user", content },
-    { user_id: user.id, role: "assistant", content: reply },
+    { user_id: user.id, conversation_id, role: "user", content },
+    { user_id: user.id, conversation_id, role: "assistant", content: reply },
   ]);
 
-  return jsonResponse({ reply }, 200, corsHeaders);
+  // Update conversation timestamp so it sorts to the top of the list.
+  await supabaseAdmin
+    .from("conversations")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", conversationId);
+
+  return jsonResponse({ reply, conversation_id: conversationId }, 200, corsHeaders);
 });
