@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from "react";
 import AppLayout from "../components/AppLayout";
+import { useAuth } from "../context/AuthContext";
 import { getNotifications, markAllAsRead, NOTIF_ICON } from "../services/notificationService";
 
 function timeLabel(ts) {
@@ -10,6 +11,7 @@ function timeLabel(ts) {
 }
 
 export default function Notifications() {
+  const { profile } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectMode, setSelectMode] = useState(false);
@@ -18,10 +20,10 @@ export default function Notifications() {
   useEffect(() => {
     (async () => {
       setLoading(true);
-      try { setItems(await getNotifications()); } catch { setItems([]); }
+      try { setItems(await getNotifications(30, profile?.role)); } catch { setItems([]); }
       finally { setLoading(false); }
     })();
-  }, []);
+  }, [profile?.role]);
 
   const toggle = (id) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
@@ -41,7 +43,7 @@ export default function Notifications() {
         {selectMode && items.length > 0 && (
           <div className="cg-notif-bulk">
             <span>{selected.size} selected</span>
-            <button className="cg-link-btn" onClick={async () => { await markAllAsRead(); setItems((p)=>p.map(n=>({...n,is_read:true}))); setSelected(new Set()); }}>Mark read</button>
+            <button className="cg-link-btn" onClick={async () => { await markAllAsRead(profile?.role); setItems((p)=>p.map(n=>({...n,is_read:true}))); setSelected(new Set()); }}>Mark read</button>
           </div>
         )}
 

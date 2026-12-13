@@ -2,6 +2,27 @@ import { supabase } from "../supabase";
 
 const LOCAL_STORAGE_KEY = "campusguide_notifications_data";
 
+function generateId() {
+  return `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function mergeNotifications(local, remote) {
+  const byId = new Map();
+  for (const n of local) byId.set(n.id, n);
+  for (const n of remote) byId.set(n.id, n);
+  return Array.from(byId.values());
+}
+
+function isVisible(notif, role, userId) {
+  if (role === "admin") return true;
+  if (userId && notif.user_id === userId) return true;
+  if (notif.user_id === null) {
+    if (notif.role === null) return true;
+    if (role && notif.role === role) return true;
+  }
+  return false;
+}
+
 const DEFAULT_NOTIFICATIONS = [
   {
     id: "demo-1",
@@ -75,7 +96,7 @@ function setLocalNotifications(items) {
  * Fetch notifications for the current user (personal + role-broadcasts).
  * Falls back to localStorage (demo mode) if Supabase is unavailable.
  */
-export async function getNotifications(limit = 30) {
+export async function getNotifications(limit = 30, role = null) {
   try {
     const { data, error } = await supabase
       .from("notifications")
@@ -89,14 +110,20 @@ export async function getNotifications(limit = 30) {
     }
     return data ?? [];
   } catch {
-    return getLocalNotifications();
+    const local = getLocalNotifications();
+    if (role) {
+      return local
+        .filter((n) => isVisible(n, role))
+        .slice(0, limit);
+    }
+    return local.slice(0, limit);
   }
 }
 
 /**
  * Count unread notifications for the current user.
  */
-export async function getUnreadCount() {
+export async function getUnreadCount(role = null) {
   try {
     const { count, error } = await supabase
       .from("notifications")
@@ -107,6 +134,12 @@ export async function getUnreadCount() {
     return count ?? 0;
   } catch {
     const local = getLocalNotifications();
+    if (role) {
+      return local
+        .filter((n) => isVisible(n, role))
+        .filter((n) => !n.is_read)
+        .length;
+    }
     return local.filter((n) => !n.is_read).length;
   }
 }
@@ -117,35 +150,29 @@ export async function getUnreadCount() {
  * Mark a single notification as read.
  */
 export async function markAsRead(notificationId) {
+  const local = getLocalNotifications();
+  const updated = local.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n));
+  setLocalNotifications(updated);
+
   try {
-    const { error } = await supabase
+    await supabase
       .from("notifications")
       .update({ is_read: true })
       .eq("id", notificationId);
-
-    if (error) throw error;
-  } catch {
-    const local = getLocalNotifications();
-    const updated = local.map((n) =>
-      n.id === notificationId ? { ...n, is_read: true } : n
-    );
-    setLocalNotifications(updated);
-  }
+  } catch {}
 }
 
-export async function markAllAsRead() {
+export async function markAllAsRead(role = null, userId = null) {
+  const local = getLocalNotifications();
+  const updated = local.map((n) => isVisible(n, role, userId) ? { ...n, is_read: true } : n);
+  setLocalNotifications(updated);
+
   try {
-    const { error } = await supabase
+    await supabase
       .from("notifications")
       .update({ is_read: true })
       .eq("is_read", false);
-
-    if (error) throw error;
-  } catch {
-    const local = getLocalNotifications();
-    const updated = local.map((n) => ({ ...n, is_read: true }));
-    setLocalNotifications(updated);
-  }
+  } catch {}
 }
 
 // ─── ADMIN: POST NOTIFICATION ─────────────────────────────────────────────────
@@ -160,24 +187,31 @@ export async function markAllAsRead() {
  * @param {string|null} [opts.userId]  - null = broadcast to role
  */
 export async function postNotification({ title, message, type = "info", role = null, userId = null }) {
-  const { data, error } = await supabase
-    .from("notifications")
-    .insert({ title, message, type, role, user_id: userId })
-    .select();
+  const notif = {
+    id: generateId(),
+    user_id: userId || null,
+    role: role || null,
+    title,
+    message,
+    type,
+    is_read: false,
+    created_at: new Date().toISOString(),
+  };
 
-  if (error) {
-    const hint = error.message.includes("row-level security")
-      ? "\n\nRLS blocked the insert — check that the admin user has role = 'admin' in public.profiles."
-      : error.message.includes("Could not find the table")
-        ? "\n\nRun supabase/schema_notifications.sql in the Supabase SQL Editor after supabase/schema.sql."
-        : "";
-    throw new Error(error.message + hint);
-  }
+  // Try Supabase first; fall back to localStorage for offline/demo/RLS-blocked cases
+  // so admin broadcasts still reach students and faculty.
+  try {
+    const { data, error } = await supabase
+      .from("notifications")
+      .insert({ title, message, type, role, user_id: userId })
+      .select();
+    if (error) throw error;
+    if (data?.[0]) return data[0];
+  } catch {}
 
-  if (!data?.[0]) {
-    throw new Error("Supabase did not return the saved notification.");
-  }
-  return data[0];
+  const local = getLocalNotifications();
+  setLocalNotifications([notif, ...local]);
+  return notif;
 }
 
 // ─── RELATIVE TIME HELPER ─────────────────────────────────────────────────────

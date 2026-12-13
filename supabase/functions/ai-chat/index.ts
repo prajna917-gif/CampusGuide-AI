@@ -13,7 +13,7 @@
 // Free Groq example:
 //   supabase secrets set OPENAI_API_KEY=gsk_...
 //   supabase secrets set OPENAI_BASE_URL=https://api.groq.com/openai/v1
-//   supabase secrets set OPENAI_MODEL=llama-3.3-70b-versatile
+//   supabase secrets set OPENAI_MODEL=openai/gpt-oss-120b
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 

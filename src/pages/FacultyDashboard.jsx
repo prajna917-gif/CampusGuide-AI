@@ -21,11 +21,11 @@ export default function FacultyDashboard() {
 
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
-    const [data, count] = await Promise.all([getNotifications(), getUnreadCount()]);
+    const [data, count] = await Promise.all([getNotifications(30, profile?.role), getUnreadCount(profile?.role)]);
     setNotifications(data);
     setUnreadCount(count);
     setNotifLoading(false);
-  }, []);
+  }, [profile?.role]);
 
   useEffect(() => {
     loadNotifications();

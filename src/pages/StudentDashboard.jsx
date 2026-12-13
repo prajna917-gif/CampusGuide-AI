@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import AppLayout from "../components/AppLayout";
 import { useAuth } from "../context/AuthContext";
@@ -10,6 +10,158 @@ import {
   NOTIF_ICON,
   timeAgo,
 } from "../services/notificationService";
+import {
+  loadStudentTimetable,
+  todayName,
+  periodStatus,
+  toHHMM,
+  TIMETABLE_DAYS,
+} from "../services/timetableService";
+
+function groupByDay(rows) {
+  return rows.reduce((acc, row) => {
+    (acc[row.day] ||= []).push(row);
+    return acc;
+  }, {});
+}
+
+function TodayTimetablePanel({ timetableRows, classKey, now }) {
+  const today = todayName(now);
+  const byDay = useMemo(() => groupByDay(timetableRows), [timetableRows]);
+  const todayRows = byDay[today] || [];
+
+  const todayWithStatus = todayRows.map((row) => ({
+    row,
+    status: periodStatus(row, now),
+  }));
+
+  const current = todayWithStatus.find((p) => p.status === "current")?.row;
+  const upcoming = todayWithStatus.find((p) => p.status === "upcoming")?.row;
+
+  if (todayRows.length === 0) {
+    return (
+      <div className="cg-timetable-panel cg-card">
+        <div className="cg-timetable-header">
+          <div className="cg-timetable-title-row">
+            <h3>Today's Timetable</h3>
+            <span className="cg-timetable-date">
+              {now.toLocaleDateString("en-US", {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </span>
+          </div>
+          {classKey && (
+            <div className="cg-class-info">
+              {classKey.branch} · Year {classKey.year} · Sec {classKey.section} · Sem {classKey.semester}
+            </div>
+          )}
+        </div>
+        <div className="cg-timetable-image-wrapper">
+          <img
+            src="/timetable-5th-cse-b.jpeg"
+            alt="Timetable for 5th Semester CSE Section B"
+            className="cg-timetable-image"
+          />
+        </div>
+        <div className="cg-tt-empty">No classes scheduled for today.</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cg-timetable-panel cg-card">
+      <div className="cg-timetable-header">
+        <div className="cg-timetable-title-row">
+          <h3>Today's Timetable</h3>
+          <span className="cg-timetable-date">
+            {now.toLocaleDateString("en-US", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
+          </span>
+        </div>
+        {classKey && (
+          <div className="cg-class-info">
+            {classKey.branch} · Year {classKey.year} · Sec {classKey.section} · Sem {classKey.semester}
+          </div>
+        )}
+      </div>
+
+      <div className="cg-timetable-image-wrapper">
+        <img
+          src="/timetable-5th-cse-b.jpeg"
+          alt="Timetable for 5th Semester CSE Section B"
+          className="cg-timetable-image"
+        />
+      </div>
+
+      <div className="cg-timetable-content">
+        <div className="cg-now-grid">
+          <div className="cg-now-card current">
+            <div className="cg-now-head">
+              <span className="cg-now-dot current" />
+              <span className="cg-now-title">Current Period</span>
+            </div>
+            {current ? (
+              <>
+                <div className="cg-now-subject">{current.subject}</div>
+                <div className="cg-now-meta">{current.faculty} · {current.room}</div>
+                <div className="cg-now-time">
+                  {toHHMM(current.start_time)} – {toHHMM(current.end_time)}
+                  {current.period_number ? ` · P${current.period_number}` : ""}
+                </div>
+              </>
+            ) : (
+              <div className="cg-now-empty">No class in progress</div>
+            )}
+          </div>
+
+          <div className="cg-now-card upcoming">
+            <div className="cg-now-head">
+              <span className="cg-now-dot upcoming" />
+              <span className="cg-now-title">Upcoming Period</span>
+            </div>
+            {upcoming ? (
+              <>
+                <div className="cg-now-subject">{upcoming.subject}</div>
+                <div className="cg-now-meta">{upcoming.faculty} · {upcoming.room}</div>
+                <div className="cg-now-time">
+                  {toHHMM(upcoming.start_time)} – {toHHMM(upcoming.end_time)}
+                  {upcoming.period_number ? ` · P${upcoming.period_number}` : ""}
+                </div>
+              </>
+            ) : (
+              <div className="cg-now-empty">All periods done for today</div>
+            )}
+          </div>
+        </div>
+
+        <div className="cg-progress-list">
+          {todayWithStatus.map(({ row, status: st }) => (
+            <div key={row.id} className={`cg-progress-row st-${st}`}>
+              <span className="cg-period">P{row.period_number}</span>
+              <div className="cg-progress-main">
+                <strong>{row.subject}</strong>
+                <span>{row.faculty}</span>
+              </div>
+              <span className="cg-room-sm">Room {row.room}</span>
+              <span className={`cg-status ${st}`}>
+                {st === "current" ? "In Progress" : st === "upcoming" ? "Upcoming" : "Completed"}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <Link to="/student/timetable" className="cg-view-full-timetable">
+          View Full Timetable →
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 export default function StudentDashboard() {
   const { profile } = useAuth();
@@ -18,18 +170,48 @@ export default function StudentDashboard() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [timetableState, setTimetableState] = useState({
+    loading: true,
+    rows: [],
+    classKey: null,
+    status: "ready",
+  });
+  const [now, setNow] = useState(() => new Date());
 
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
-    const [data, count] = await Promise.all([getNotifications(), getUnreadCount()]);
+    const [data, count] = await Promise.all([
+      getNotifications(30, profile?.role),
+      getUnreadCount(profile?.role),
+    ]);
     setNotifications(data);
     setUnreadCount(count);
     setNotifLoading(false);
-  }, []);
+  }, [profile?.role]);
+
+  const loadTimetable = useCallback(async () => {
+    setTimetableState((s) => ({ ...s, loading: true }));
+    const result = await loadStudentTimetable(profile);
+    setTimetableState({
+      loading: false,
+      rows: result.rows,
+      classKey: result.classKey,
+      status: result.status,
+    });
+  }, [profile]);
 
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    loadTimetable();
+  }, [loadTimetable]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   async function handleMarkRead(id) {
     await markAsRead(id);
@@ -40,20 +222,12 @@ export default function StudentDashboard() {
   }
 
   async function handleMarkAllRead() {
-    await markAllAsRead();
+    await markAllRead();
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnreadCount(0);
   }
 
   const cards = [
-    { label: "Today's Timetable", desc: "View your classes", to: "/student/timetable", icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-        <line x1="16" y1="2" x2="16" y2="6" />
-        <line x1="8" y1="2" x2="8" y2="6" />
-        <line x1="3" y1="10" x2="21" y2="10" />
-      </svg>
-    )},
     { label: "Find Classroom", desc: "Search & navigate", to: "/find-classroom", icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
@@ -73,6 +247,8 @@ export default function StudentDashboard() {
     )},
   ];
 
+  const { loading, rows, classKey, status } = timetableState;
+
   return (
     <AppLayout
       title="Student Dashboard"
@@ -82,6 +258,31 @@ export default function StudentDashboard() {
         <h1 className="greeting-text">Good Morning, {studentName}! 👋</h1>
         <p className="greeting-sub">Here&apos;s your today&apos;s overview.</p>
       </div>
+
+      {!loading && status === "ready" && (
+        <TodayTimetablePanel timetableRows={rows} classKey={classKey} now={now} />
+      )}
+
+      {loading && (
+        <div className="cg-timetable-panel cg-card cg-center">
+          <div className="spinner" />
+          <p className="cg-muted">Loading your timetable…</p>
+        </div>
+      )}
+
+      {status === "missing-class" && (
+        <div className="cg-timetable-panel cg-card cg-center">
+          <h3>Class information unavailable</h3>
+          <p className="cg-muted">Your class information is not available. Please contact the administrator.</p>
+        </div>
+      )}
+
+      {status === "empty" && (
+        <div className="cg-timetable-panel cg-card cg-center">
+          <h3>No timetable published yet</h3>
+          <p className="cg-muted">Your timetable for this class has not been published.</p>
+        </div>
+      )}
 
       <div className="student-tab-bar cg-seg-tabs">
         {["cards", "notifications"].map((tab) => (

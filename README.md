@@ -67,7 +67,7 @@ OpenAI-compatible API. Use a **free** provider such as [Groq](https://console.gr
    ```
    supabase secrets set OPENAI_API_KEY=gsk_your_key
    supabase secrets set OPENAI_BASE_URL=https://api.groq.com/openai/v1
-   supabase secrets set OPENAI_MODEL=llama-3.3-70b-versatile
+   supabase secrets set OPENAI_MODEL=openai/gpt-oss-120b
    ```
 3. Deploy the function:
    ```
