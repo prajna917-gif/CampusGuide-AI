@@ -170,7 +170,7 @@ export default function QRGenerator() {
                 const qr = qrMap[id];
                 return (
                 <div key={room.id} className="qr-gen-room-item">
-                  {qr?.dataUrl && <img src={qr.dataUrl} alt={`QR ${room.room_number}`} className="qr-gen-room-thumb" width={48} height={48} />}
+                  {qr?.dataUrl && <img src={qr.dataUrl} alt={`QR ${room.room_number}`} className="qr-gen-room-thumb" width={96} height={96} />}
                   <div className="qr-gen-room-info">
                     <span className="room-pill">Room {room.room_number}</span>
                     <span className="floor-badge">Floor {room.floor}</span>
