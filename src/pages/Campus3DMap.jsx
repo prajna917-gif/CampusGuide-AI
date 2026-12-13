@@ -29,9 +29,6 @@ export default function Campus3DMap() {
   const [currentFloor, setCurrentFloor] = useState(-1);
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [dotInfo, setDotInfo] = useState({ x: 59.75, y: 34, f: 0, name: "Entrance" });
-  const [mode, setMode] = useState("idle"); // idle | preview | nav | done
-  const [previewInfo, setPreviewInfo] = useState(null);
-  const [navBanner, setNavBanner] = useState(null);
   const [roofOn, setRoofOn] = useState(true);
   const [flat, setFlat] = useState(false);
 
@@ -54,11 +51,8 @@ export default function Campus3DMap() {
         setSelectedRoom(r);
         setQuery(r ? r.n : "");
         setResultsOpen(false);
-        setPreviewInfo(null);
       },
       onDotChange: (d) => setDotInfo(d),
-      onModeChange: (m) => setMode(m),
-      onNavChange: (info) => setNavBanner(info),
     });
     controllerRef.current = ctrl;
 
@@ -78,7 +72,7 @@ export default function Campus3DMap() {
 
     if (fromParam) {
       const fromRoom = findRoomByParam(fromParam);
-      if (fromRoom) ctrl.setHere(fromRoom);
+      if (fromRoom) ctrl.setFloor(fromRoom.f);
     }
 
     if (destParam) {
@@ -120,25 +114,6 @@ export default function Campus3DMap() {
     setResultsOpen(false);
   };
 
-  const handleDirections = () => {
-    const info = controllerRef.current?.previewDirections();
-    if (info) setPreviewInfo(info);
-  };
-
-  const handleStart = () => {
-    controllerRef.current?.startNavigation();
-  };
-
-  const handleEndOrCancel = () => {
-    setPreviewInfo(null);
-    controllerRef.current?.endNavigation();
-  };
-
-  const handleHere = () => {
-    setPreviewInfo(null);
-    controllerRef.current?.setHere(selectedRoom);
-  };
-
   const handleToggleFlat = () => {
     const next = !flat;
     setFlat(next);
@@ -152,69 +127,48 @@ export default function Campus3DMap() {
   };
 
   return (
-    <AppLayout title="Campus View" subtitle="Interactive 3D building & floor navigation">
+    <AppLayout title="Campus View" subtitle="Find a classroom or place on campus">
       <div className="cg-3d-app">
         <div className="cg-3d-map">
           <canvas ref={canvasRef} className="cg-3d-canvas" />
 
-          {!navBanner && (
-            <div className="cg-3d-top" ref={searchWrapRef}>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setResultsOpen(true);
-                }}
-                onFocus={() => {
-                  if (query.trim()) setResultsOpen(true);
-                }}
-                placeholder="Search inside building"
-                aria-label="Search inside building"
-                autoComplete="off"
-              />
-              {resultsOpen && query.trim() && (
-                <div className="cg-3d-res">
-                  {searchResults.length === 0 ? (
-                    <button type="button" disabled>
-                      No match found
+          <div className="cg-3d-top" ref={searchWrapRef}>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setResultsOpen(true);
+              }}
+              onFocus={() => {
+                if (query.trim()) setResultsOpen(true);
+              }}
+              placeholder="Search inside building"
+              aria-label="Search inside building"
+              autoComplete="off"
+            />
+            {resultsOpen && query.trim() && (
+              <div className="cg-3d-res">
+                {searchResults.length === 0 ? (
+                  <button type="button" disabled>
+                    No match found
+                  </button>
+                ) : (
+                  searchResults.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => handleSelectResult(r)}
+                    >
+                      <span>{r.n}</span>
+                      <br />
+                      <small>{FN[r.f]} floor</small>
                     </button>
-                  ) : (
-                    searchResults.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => handleSelectResult(r)}
-                      >
-                        <span>{r.n}</span>
-                        <br />
-                        <small>{FN[r.f]} floor</small>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {navBanner && (
-            <div className="cg-3d-ban" role="status">
-              <div className="cg-3d-ban-body">
-                <span>{navBanner.text}</span>
-                {!navBanner.done && <small>{navBanner.metersLeft} m left</small>}
+                  ))
+                )}
               </div>
-              {navBanner.done && (
-                <button
-                  type="button"
-                  className="cg-3d-ban-close"
-                  aria-label="Dismiss arrival banner"
-                  onClick={() => controllerRef.current?.dismissBanner()}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
 
           <div className="cg-3d-side">
             {FLOOR_BUTTONS.map((btn) => (
@@ -271,7 +225,7 @@ export default function Campus3DMap() {
             <>
               <b>{dotInfo.name}</b>
               <div className="cg-3d-meta">
-                Your location · {FN[dotInfo.f]} floor. Search or tap a room to get directions.
+                Your location · {FN[dotInfo.f]} floor. Search or tap a place to view it.
               </div>
             </>
           ) : (
@@ -280,38 +234,6 @@ export default function Campus3DMap() {
               <div className="cg-3d-meta">
                 {FN[selectedRoom.f]} floor · {CATN[TCAT[selectedRoom.t]]}
               </div>
-              {mode === "preview" && previewInfo && (
-                <>
-                  <div className="cg-3d-meta">
-                    About {previewInfo.meters} m{previewInfo.hasStairs ? " · includes stairs" : ""}
-                  </div>
-                  <div>
-                    <button type="button" className="cg-3d-btn" onClick={handleStart}>
-                      Start
-                    </button>
-                    <button type="button" className="cg-3d-btn ghost" onClick={handleEndOrCancel}>
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              )}
-              {mode === "nav" && (
-                <div>
-                  <button type="button" className="cg-3d-btn ghost" onClick={handleEndOrCancel}>
-                    End navigation
-                  </button>
-                </div>
-              )}
-              {(mode === "idle" || mode === "done") && (
-                <div>
-                  <button type="button" className="cg-3d-btn" onClick={handleDirections}>
-                    Directions
-                  </button>
-                  <button type="button" className="cg-3d-btn ghost" onClick={handleHere}>
-                    I am here
-                  </button>
-                </div>
-              )}
             </>
           )}
         </div>
@@ -326,7 +248,7 @@ export default function Campus3DMap() {
         </div>
 
         <p className="cg-3d-hint">
-          Pick a floor on the left, or tap a floor tag in the building view. Drag to rotate and tilt,
+          Pick a floor on the left, or tap a place in the building view. Drag to rotate and tilt,
           pinch or scroll to zoom, tap the compass to reset.
         </p>
       </div>

@@ -1,188 +1,238 @@
-import { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import AppLayout from "../components/AppLayout";
 import { getCampusMapGraph } from "../services/navigationGraph";
-import { unitsToMeters } from "../config/buildingSpec";
+import {
+  CATC,
+  CATN,
+  FN,
+  ROOMS,
+  TCAT,
+  buildRouteDetails,
+  createCampus3DController,
+  findRoomByParam,
+} from "../services/campus3dModel";
 
-const typeIcons = {
-  classroom: "🏫",
-  lab: "🔬",
-  office: "🏢",
-  "seminar hall": "🎤",
-  "staff room": "👔",
-  stairs: "📶",
-  elevator: "🛗",
-  entrance: "🚪",
-  corridor: "🚶",
-  landmark: "📍",
+const ENTRANCE_ROOM = ROOMS.find((r) => r.id === "f0-entrance") || ROOMS[0];
+
+const CATEGORY_CHIPS = [
+  { id: "all", label: "All" },
+  { id: "cls", label: "Classrooms" },
+  { id: "lab", label: "Labs" },
+  { id: "dep", label: "HOD / Dept" },
+  { id: "adm", label: "Offices" },
+  { id: "pub", label: "Public" },
+  { id: "fac", label: "Facilities" },
+];
+
+const QUERY_CATEGORY_MAP = {
+  classrooms: { cat: "cls", text: "" },
+  labs: { cat: "lab", text: "" },
+  hod: { cat: "dep", text: "hod" },
+  departments: { cat: "dep", text: "" },
+  staff: { cat: "adm", text: "faculty" },
+  admin: { cat: "adm", text: "" },
+  stairs: { cat: "fac", text: "stair" },
+  washrooms: { cat: "fac", text: "wash" },
+  library: { cat: "pub", text: "library" },
+  seminar: { cat: "pub", text: "seminar" },
+  faculty: { cat: "adm", text: "faculty" },
+  canteen: { cat: "all", text: "" },
 };
 
-export default function FindClassroom() {
-  const [graph, setGraph] = useState(null);
-  const [graphError, setGraphError] = useState("");
-  const [step, setStep] = useState(1); // Card 1 or Card 2
+const FLOOR_BUTTONS = [
+  { label: "All", value: -1, aria: "Whole building" },
+  { label: "G", value: 0, aria: "Ground floor" },
+  { label: "1", value: 1, aria: "First floor" },
+  { label: "2", value: 2, aria: "Second floor" },
+  { label: "3", value: 3, aria: "Third floor" },
+];
 
-  // Card 1 inputs
-  const [fromNode, setFromNode] = useState("");
-  const [toNode, setToNode] = useState("");
-  const [accessibleOnly, setAccessibleOnly] = useState(false);
+const LEGEND_KEYS = ["cls", "lab", "dep", "adm", "pub", "fac"];
+
+export default function FindClassroom() {
+  const [searchParams] = useSearchParams();
+  const [step, setStep] = useState(1); // 1 = search/select, 2 = 3D route view
+
+  const [fromId, setFromId] = useState(ENTRANCE_ROOM.id);
+  const [toId, setToId] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [formError, setFormError] = useState("");
+  const [qrScannedLabel, setQrScannedLabel] = useState("");
+
+  // QR Scanner state
+  const [graph, setGraph] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
-  const [scanning, setScanning] = useState(false);
   const [cameraError, setCameraError] = useState("");
-  const [qrScanned, setQrScanned] = useState(false);
-  const [currentLocation, setCurrentLocation] = useState("");
   const videoRef = useRef(null);
   const streamRef = useRef(null);
 
-  // Card 2 route result
-  const [routePath, setRoutePath] = useState([]);
-  const [distanceInfo, setDistanceInfo] = useState(null);
-  const [directions, setDirections] = useState([]);
+  // 3D Map route view state (Step 2)
+  const canvasRef = useRef(null);
+  const controllerRef = useRef(null);
+  const [currentFloor, setCurrentFloor] = useState(-1);
+  const [roofOn, setRoofOn] = useState(true);
+  const [flat, setFlat] = useState(false);
+  const [navMode, setNavMode] = useState("preview"); // preview | nav | done
+  const [navBanner, setNavBanner] = useState(null);
 
-  const sourceOptions = graph
-    ? Array.from(graph.nodes.values()).filter(n => n.isRoom || ["entrance", "stairs", "elevator", "landmark"].includes(n.type))
-    : [];
+  const fromRoom = useMemo(
+    () => ROOMS.find((r) => r.id === fromId) || ENTRANCE_ROOM,
+    [fromId],
+  );
+  const toRoom = useMemo(
+    () => ROOMS.find((r) => r.id === toId) || null,
+    [toId],
+  );
 
-  const destinationOptions = graph
-    ? Array.from(graph.nodes.values()).filter(n => n.isRoom || ["entrance", "stairs", "elevator", "landmark"].includes(n.type))
-    : [];
+  const routeDetails = useMemo(() => {
+    if (!toRoom) return null;
+    return buildRouteDetails(fromRoom, toRoom);
+  }, [fromRoom, toRoom]);
 
+  // Preload graph for QR validation compatibility
   useEffect(() => {
     let cancelled = false;
     getCampusMapGraph()
-      .then((g) => { if (!cancelled) setGraph(g); })
-      .catch((err) => { if (!cancelled) setGraphError("Could not load the campus map."); });
-    return () => { cancelled = true; };
+      .then((g) => {
+        if (!cancelled) setGraph(g);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      stopQRScanner();
+    };
   }, []);
 
+  // Sync URL params (?from=, ?dest=, ?q=)
   useEffect(() => {
-    return () => { stopQRScanner(); };
-  }, []);
+    const fromParam = searchParams.get("from");
+    const destParam = searchParams.get("dest");
+    const qParam = searchParams.get("q");
 
-  function calculateRoute(start, end) {
-    if (!graph) return;
-
-    const path = accessibleOnly
-      ? graph.findAccessiblePath(start, end)
-      : graph.findShortestPath(start, end);
-
-    setRoutePath(path);
-
-    if (path.length > 1) {
-      let totalMeters = 0;
-      const steps = [];
-      const floorChanges = [];
-
-      for (let i = 0; i < path.length - 1; i++) {
-        const dx = path[i + 1].x - path[i].x;
-        const dy = path[i + 1].y - path[i].y;
-        const seg = Math.round(unitsToMeters(Math.hypot(dx, dy)));
-        totalMeters += seg;
-
-        const edge = graph.getEdge(path[i].id, path[i + 1].id);
-
-        if (edge && (edge.accessibility === "lift" || edge.accessibility === "ramp")) {
-          steps.push({
-            action: `Use ${edge.accessibility === "lift" ? "Elevator" : "Ramp"}`,
-            from: path[i].label,
-            to: path[i + 1].label,
-            distance: seg,
-          });
-          floorChanges.push({
-            from: path[i].label,
-            to: path[i + 1].label,
-            connection: edge.accessibility === "lift" ? "elevator" : "ramp",
-            fromFloor: path[i].floor,
-            toFloor: path[i + 1].floor,
-            accessible: edge.accessibility === "lift",
-          });
-        } else if (i === 0) {
-          steps.push({ action: "Start", from: path[i].label, to: path[i + 1].label, distance: seg });
-        } else if (i === path.length - 2) {
-          steps.push({ action: "Arrive at destination", from: path[i].label, to: path[i + 1].label, distance: seg });
-        } else {
-          const currNode = path[i];
-          const nextNode = path[i + 1];
-          const prevNode = path[i - 1];
-          const angle = Math.atan2(nextNode.y - currNode.y, nextNode.x - currNode.x) * 180 / Math.PI;
-          const prevAngle = Math.atan2(currNode.y - prevNode.y, currNode.x - prevNode.x) * 180 / Math.PI;
-          const angleDiff = ((angle - prevAngle + 540) % 360) - 180;
-
-          let turnDirection = "Continue straight";
-          if (Math.abs(angleDiff) > 150) turnDirection = "Turn around";
-          else if (angleDiff > 30 && angleDiff < 150) turnDirection = "Turn right";
-          else if (angleDiff > -150 && angleDiff < -30) turnDirection = "Turn left";
-
-          const isFloorChange = path[i].floor !== path[i + 1].floor;
-          steps.push({
-            action: turnDirection,
-            from: path[i].label,
-            to: path[i + 1].label,
-            distance: seg,
-            floorChange: isFloorChange,
-            fromFloor: path[i].floor,
-            toFloor: path[i + 1].floor,
-          });
-
-          if (isFloorChange && edge && (edge.accessibility === "stairs" || edge.accessibility === "lift")) {
-            floorChanges.push({
-              from: path[i].label,
-              to: path[i + 1].label,
-              connection: edge.accessibility === "lift" ? "elevator" : "stairs",
-              fromFloor: path[i].floor,
-              toFloor: path[i + 1].floor,
-              accessible: edge.accessibility === "lift",
-            });
-          }
-        }
+    let resolvedFrom = ENTRANCE_ROOM;
+    if (fromParam) {
+      const matchedFrom = findRoomByParam(fromParam);
+      if (matchedFrom) {
+        resolvedFrom = matchedFrom;
+        setFromId(matchedFrom.id);
+        setQrScannedLabel(matchedFrom.n);
       }
-
-      setDirections(steps);
-      setDistanceInfo({
-        meters: Math.max(12, totalMeters),
-        timeSec: Math.max(30, Math.round(totalMeters * 1.2)),
-        floorChanges,
-      });
-      setStep(2);
-    } else {
-      setDistanceInfo(null);
-      setDirections([]);
-      alert("No route found between selected locations.");
     }
+
+    if (destParam) {
+      const matchedDest = findRoomByParam(destParam);
+      if (matchedDest) {
+        setToId(matchedDest.id);
+        setSearchText(matchedDest.n);
+        if (matchedDest.id !== resolvedFrom.id) {
+          setStep(2);
+          setFormError("");
+        }
+      } else {
+        const cleaned = destParam.replace(/^r_/i, "").replace(/[_-]+/g, " ");
+        setSearchText(cleaned);
+        setStep(1);
+      }
+    } else if (qParam) {
+      const mapped = QUERY_CATEGORY_MAP[qParam.toLowerCase()];
+      if (mapped) {
+        setActiveCategory(mapped.cat);
+        setSearchText(mapped.text);
+      } else {
+        setSearchText(qParam);
+      }
+      setStep(1);
+    }
+  }, [searchParams]);
+
+  // Initialize / update 3D canvas when on Step 2
+  useEffect(() => {
+    if (step !== 2 || !toRoom) return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+
+    const ctrl = createCampus3DController(canvas, {
+      onFloorChange: (f) => setCurrentFloor(f),
+      onModeChange: (m) => setNavMode(m),
+      onNavChange: (info) => setNavBanner(info),
+    });
+    controllerRef.current = ctrl;
+    ctrl.showRoute(fromRoom, toRoom, false);
+    setRoofOn(true);
+    setFlat(false);
+
+    return () => {
+      ctrl.destroy();
+      controllerRef.current = null;
+    };
+  }, [step, fromRoom, toRoom]);
+
+  const filteredRooms = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return ROOMS.filter((r) => {
+      if (activeCategory !== "all" && TCAT[r.t] !== activeCategory) return false;
+      if (!q) return true;
+      const floorName = FN[r.f].toLowerCase();
+      return (
+        r.n.toLowerCase().includes(q) ||
+        r.s.toLowerCase().includes(q) ||
+        floorName.includes(q) ||
+        (CATN[TCAT[r.t]] || "").toLowerCase().includes(q)
+      );
+    });
+  }, [searchText, activeCategory]);
+
+  function handleNavigateToRoom(room) {
+    setFormError("");
+    if (!room) return;
+    if (room.id === fromId) {
+      setFormError("Source and destination cannot be the same room.");
+      return;
+    }
+    setToId(room.id);
+    setStep(2);
   }
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!fromNode || !toNode) return;
-    if (fromNode === toNode) {
-      alert("Source and destination cannot be the same.");
+    setFormError("");
+    if (!toRoom) {
+      setFormError("Please select a destination classroom or location.");
       return;
     }
-    calculateRoute(fromNode, toNode);
+    if (fromRoom.id === toRoom.id) {
+      setFormError("Source and destination cannot be the same.");
+      return;
+    }
+    setStep(2);
   }
 
-  function handleBackToSearch() {
-    setStep(1);
-    setRoutePath([]);
-    setDistanceInfo(null);
-    setDirections([]);
+  function handleSwap() {
+    if (!toRoom) return;
+    const prevFrom = fromId;
+    setFromId(toRoom.id);
+    setToId(prevFrom);
+    setQrScannedLabel("");
+    setFormError("");
   }
 
   async function startQRScanner() {
     setCameraError("");
     setShowScanner(true);
-    setScanning(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+      });
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        videoRef.current.play();
+        await videoRef.current.play();
       }
     } catch (err) {
       console.error("Camera error:", err);
-      setCameraError("Camera permission denied. Use manual select or upload a QR image.");
-      setScanning(false);
+      setCameraError("Camera permission denied. Upload a QR image or choose your location manually.");
     }
   }
 
@@ -192,11 +242,10 @@ export default function FindClassroom() {
       streamRef.current = null;
     }
     setShowScanner(false);
-    setScanning(false);
   }
 
   async function handleFileUpload(e) {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
     try {
       const { BrowserQRCodeReader } = await import("@zxing/browser");
@@ -205,329 +254,358 @@ export default function FindClassroom() {
       handleQRResult(result.getText());
     } catch (err) {
       console.error("QR decode error:", err);
-      alert("Could not read QR code. Try again.");
+      setCameraError("Could not read QR code. Please try another image.");
     }
   }
 
   function handleQRResult(text) {
-    if (!graph) return;
     try {
       let locationId = text.trim();
       if (text.includes("http")) {
         const url = new URL(text);
-        locationId = url.searchParams.get("from") || url.searchParams.get("dest") || url.searchParams.get("loc");
+        locationId =
+          url.searchParams.get("from") ||
+          url.searchParams.get("dest") ||
+          url.searchParams.get("loc") ||
+          "";
       }
-      if (locationId && graph.nodes.has(locationId)) {
+      let matched = findRoomByParam(locationId);
+      if (!matched && graph?.nodes?.has(locationId)) {
         const node = graph.nodes.get(locationId);
-        setFromNode(locationId);
-        setCurrentLocation(node.label);
-        setQrScanned(true);
+        matched = findRoomByParam(node.label);
+      }
+      if (matched) {
+        setFromId(matched.id);
+        setQrScannedLabel(matched.n);
+        setFormError("");
         stopQRScanner();
       } else {
-        alert(`Unknown location: ${text}. Please use a valid campus QR code.`);
+        setCameraError(`Unknown location "${locationId}". Please scan a valid campus QR code.`);
       }
-    } catch (err) {
-      alert("Invalid QR code format.");
+    } catch {
+      setCameraError("Invalid QR code format.");
     }
   }
 
-  if (graphError) {
-    return (
-      <AppLayout title="Find Classroom" subtitle="Get turn-by-turn directions">
-        <div className="center-screen">
-          <div className="card" style={{ textAlign: "center", maxWidth: 420 }}>
-            <h2>Map unavailable</h2>
-            <p className="muted">{graphError}</p>
-            <button className="btn" onClick={() => window.location.reload()}>Retry</button>
-          </div>
-        </div>
-      </AppLayout>
-    );
-  }
+  const handleToggleFlat = () => {
+    const next = !flat;
+    setFlat(next);
+    controllerRef.current?.setFlat(next);
+  };
 
-  if (!graph) {
-    return (
-      <AppLayout title="Find Classroom" subtitle="Get turn-by-turn directions">
-        <div className="center-screen">
-          <div className="loading-state">
-            <div className="spinner" />
-            <p className="muted">Loading campus map…</p>
-          </div>
-        </div>
-      </AppLayout>
-    );
-  }
+  const handleToggleRoof = () => {
+    const next = !roofOn;
+    setRoofOn(next);
+    controllerRef.current?.setRoof(next);
+  };
 
-  const startCoords = graph.nodes.get(fromNode);
-  const endCoords = graph.nodes.get(toNode);
-  const polylinePoints = routePath.map((p) => `${p.x},${p.y}`).join(" ");
+  const handleStartWalk = () => {
+    controllerRef.current?.startNavigation();
+  };
 
-  const typeColors = {
-    classroom: "#e0e7ff",
-    lab: "#fce7f3",
-    office: "#fef3c7",
-    "seminar hall": "#dcfce7",
-    "staff room": "#f1f5f9",
-    stairs: "#dcfce7",
-    elevator: "#f1f5f9",
-    entrance: "#fef3c7",
-    corridor: "#f8fafc",
-    landmark: "#fae8ff",
+  const handleResetWalk = () => {
+    if (!toRoom) return;
+    controllerRef.current?.showRoute(fromRoom, toRoom, false);
   };
 
   return (
-    <AppLayout title="Find Classroom" subtitle="Get turn-by-turn directions">
-      <div className="find-classroom-page">
+    <AppLayout title="Find Classroom" subtitle="3D building route & turn-by-turn directions">
+      <div className="cg-fc-page">
         {step === 1 && (
-          /* ========== CARD 1: Source & Destination + QR Scanner ========== */
-          <div className="nav-input-section">
-            <form onSubmit={handleSubmit}>
-              <div className="nav-input-grid">
-                {/* Source */}
-                <div className="nav-input-group">
-                  <label className="nav-input-label">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M21 10h-4a4 4 0 0 0-8 0" />
-                      <path d="M1 10h2" />
-                      <path d="M9 10l1-4" />
-                      <path d="M9 10l1 4" />
-                    </svg>
-                    <span>SOURCE</span>
-                  </label>
-                  {qrScanned ? (
-                    <div className="nav-source-scanned">
-                      <span className="nav-source-location">{currentLocation}</span>
-                      <button type="button" className="nav-clear-qr" onClick={() => { setQrScanned(false); setCurrentLocation(""); setFromNode(""); }}>
-                        Change
-                      </button>
-                    </div>
-                  ) : (
+          <>
+            <form className="cg-fc-card" onSubmit={handleSubmit}>
+              <div className="cg-fc-route-inputs">
+                <div className="cg-fc-field">
+                  <label htmlFor="fc-source">From (Current Location)</label>
+                  <div className="cg-fc-source-row">
                     <select
-                      className="nav-select"
-                      value={fromNode}
-                      onChange={(e) => setFromNode(e.target.value)}
-                      style={fromNode ? { background: "#eff6ff", borderColor: "#2563eb" } : {}}
+                      id="fc-source"
+                      className="cg-fc-select"
+                      value={fromId}
+                      onChange={(e) => {
+                        setFromId(e.target.value);
+                        setQrScannedLabel("");
+                        setFormError("");
+                      }}
                     >
-                      <option value="">Enter your current location</option>
-                      {sourceOptions.map((node) => (
-                        <option key={node.id} value={node.id}>
-                          {node.label} (Floor {node.floor})
+                      {ROOMS.map((room) => (
+                        <option key={room.id} value={room.id}>
+                          {room.n} ({FN[room.f]} floor)
                         </option>
                       ))}
                     </select>
+                    <button
+                      type="button"
+                      className="cg-fc-qr-btn"
+                      onClick={startQRScanner}
+                      title="Scan QR code to set current location"
+                    >
+                      Scan QR
+                    </button>
+                  </div>
+                  {qrScannedLabel && (
+                    <span className="cg-fc-scanned-tag">QR detected: {qrScannedLabel}</span>
                   )}
                 </div>
 
-                {/* Destination */}
-                <div className="nav-input-group">
-                  <label className="nav-input-label">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M12 8v4l2 2" />
-                    </svg>
-                    <span>DESTINATION</span>
-                  </label>
-                  <select
-                    className="nav-select"
-                    value={toNode}
-                    onChange={(e) => setToNode(e.target.value)}
-                    style={toNode ? { background: "#dcfce7", borderColor: "#16a34a" } : {}}
+                <div className="cg-fc-swap-row">
+                  <button
+                    type="button"
+                    className="cg-fc-swap-btn"
+                    onClick={handleSwap}
+                    disabled={!toRoom}
+                    aria-label="Swap source and destination"
+                    title="Swap source and destination"
                   >
-                    <option value="">Enter classroom or destination</option>
-                    {destinationOptions.map((node) => (
-                      <option key={node.id} value={node.id}>
-                        {node.label} (Floor {node.floor})
+                    ⇅ Swap
+                  </button>
+                </div>
+
+                <div className="cg-fc-field">
+                  <label htmlFor="fc-dest">To (Destination)</label>
+                  <select
+                    id="fc-dest"
+                    className="cg-fc-select"
+                    value={toId}
+                    onChange={(e) => {
+                      setToId(e.target.value);
+                      setFormError("");
+                    }}
+                  >
+                    <option value="">Choose classroom, lab, or office…</option>
+                    {ROOMS.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.n} ({FN[room.f]} floor)
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
 
-              {/* Accessibility Toggle */}
-              <div className="nav-accessibility">
-                <label className="toggle-label">
-                  <input type="checkbox" checked={accessibleOnly} onChange={(e) => setAccessibleOnly(e.target.checked)} />
-                  <span className="toggle-switch"></span>
-                  <span className="toggle-text">Accessible route (no stairs, elevator only)</span>
-                </label>
-              </div>
+              {formError && <div className="cg-fc-error">{formError}</div>}
 
-              {/* Start Navigation Button */}
-              <button type="submit" className="btn-start-nav" disabled={!fromNode || !toNode}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M5 12h14" />
-                  <path d="M12 5l7 7-7 7" />
-                </svg>
-                Start Navigation
+              <button type="submit" className="cg-fc-submit" disabled={!toRoom}>
+                Show 3D Route &amp; Directions
               </button>
             </form>
 
-            {/* QR Scanner Button */}
-            <button type="button" className="btn btn-outline nav-qr-btn" onClick={startQRScanner} title="Scan QR code to set source location" style={{ marginTop: "12px", width: "100%" }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-                <rect x="14" y="14" width="3" height="3" />
-                <rect x="18" y="14" width="3" height="3" />
-                <rect x="14" y="18" width="3" height="3" />
-                <rect x="18" y="18" width="3" height="3" />
-              </svg>
-              <span>Scan QR Code</span>
-            </button>
-          </div>
+            {/* Quick Search & Directory */}
+            <div className="cg-fc-card">
+              <div className="cg-fc-dir-head">
+                <h3>Browse Rooms &amp; Facilities</h3>
+                <span>{filteredRooms.length} places</span>
+              </div>
+
+              <input
+                type="search"
+                className="cg-fc-search"
+                placeholder="Search 301, 405, CSE Lab, Library, Auditorium, HOD…"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+              />
+
+              <div className="cg-fc-chips">
+                {CATEGORY_CHIPS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`cg-fc-chip ${activeCategory === c.id ? "active" : ""}`}
+                    onClick={() => setActiveCategory(c.id)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredRooms.length === 0 ? (
+                <div className="cg-fc-empty">No matching rooms found.</div>
+              ) : (
+                <div className="cg-fc-room-grid">
+                  {filteredRooms.map((room) => {
+                    const cat = TCAT[room.t];
+                    const dotColor = `rgb(${CATC[cat].join(",")})`;
+                    const isSelected = room.id === toId;
+                    return (
+                      <button
+                        key={room.id}
+                        type="button"
+                        className={`cg-fc-room-item ${isSelected ? "selected" : ""}`}
+                        onClick={() => handleNavigateToRoom(room)}
+                      >
+                        <div className="cg-fc-room-top">
+                          <span className="cg-fc-room-dot" style={{ background: dotColor }} />
+                          <strong>{room.n}</strong>
+                        </div>
+                        <div className="cg-fc-room-meta">
+                          <span>{FN[room.f]} floor · {CATN[cat]}</span>
+                          <span className="cg-fc-go">Navigate ›</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
         )}
 
-        {step === 2 && (
-          /* ========== CARD 2: Route Guide + Map + Distance ========== */
-          <div className="nav-result-section">
-            {/* Route Info Banner */}
-            {distanceInfo && (
-              <div className="route-info-banner-compact">
-                <div className="route-metric">
-                  <span className="metric-label">Distance</span>
-                  <strong className="metric-value">~{distanceInfo.meters}m</strong>
-                </div>
-                <div className="route-metric">
-                  <span className="metric-label">Walking time</span>
-                  <strong className="metric-value">~{Math.round(distanceInfo.timeSec / 60)} min</strong>
-                </div>
-                <div className="route-metric">
-                  <span className="metric-label">Floor changes</span>
-                  <strong className="metric-value">{distanceInfo.floorChanges.length}</strong>
-                </div>
-              </div>
-            )}
-
-            {/* Route Map */}
-            <div className="nav-map-container">
-              <div className="map-wrapper">
-                <svg viewBox="0 0 540 440" className="indoor-svg-blueprint" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="20" y="20" width="500" height="400" rx="6" fill="#f8fafc" stroke="#94a3b8" strokeWidth="2.5" />
-                  <rect x="180" y="180" width="160" height="100" fill="#f1f5f9" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="4 4" />
-                  <text x="260" y="235" textAnchor="middle" fill="#94a3b8" fontSize="12" fontWeight="600">Open Courtyard</text>
-
-                  {Object.keys(typeColors).map((type) => (
-                    <g key={type}>
-                      {Array.from(graph.nodes.values())
-                        .filter((n) => n.type === type)
-                        .map((node) => {
-                          const isSelected = node.id === fromNode || node.id === toNode;
-                          const onRoute = routePath.some(p => p.id === node.id);
-                          return (
-                            <g key={node.id} className="map-node">
-                              <rect
-                                x={node.x - 55}
-                                y={node.y - 35}
-                                width="110"
-                                height="70"
-                                rx="4"
-                                fill={typeColors[node.type] || "#f8fafc"}
-                                stroke={onRoute ? "#2563eb" : isSelected ? "#2563eb" : "#6366f1"}
-                                strokeWidth={onRoute ? "2.5" : "1.5"}
-                              />
-                              <text x={node.x} y={node.y + 5} textAnchor="middle" fill="#1e293b" fontSize="10" fontWeight={isSelected ? "700" : "500"}>
-                                {node.label}
-                              </text>
-                            </g>
-                          );
-                        })}
-                    </g>
-                  ))}
-
-                  {/* Route Path */}
-                  {routePath.length > 1 && (
-                    <polyline
-                      points={polylinePoints}
-                      fill="none"
-                      stroke="#2563eb"
-                      strokeWidth="4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="route-animated-path"
-                    />
-                  )}
-
-                  {/* Start */}
-                  {startCoords && (
-                    <g transform={`translate(${startCoords.x}, ${startCoords.y})`}>
-                      <circle cx="0" cy="0" r="8" fill="#22c55e" stroke="#fff" strokeWidth="2" />
-                      <text x="0" y="-16" textAnchor="middle" fontSize="10" fill="#16a34a" fontWeight="600">START</text>
-                    </g>
-                  )}
-
-                  {/* End */}
-                  {endCoords && (
-                    <g transform={`translate(${endCoords.x}, ${endCoords.y - 12})`}>
-                      <path d="M0 -14 C-7 -14 -10 -9 -10 -3 C-10 4 0 14 0 14 C0 14 10 4 10 -3 C10 -9 7 -14 0 -14 Z" fill="#ef4444" stroke="#fff" strokeWidth="1.5" />
-                      <text x="0" y="20" textAnchor="middle" fontSize="10" fill="#dc2626" fontWeight="600">END</text>
-                    </g>
-                  )}
-                </svg>
+        {step === 2 && toRoom && routeDetails && (
+          <div className="cg-fc-result">
+            <div className="cg-fc-result-bar">
+              <button
+                type="button"
+                className="cg-fc-back-btn"
+                onClick={() => setStep(1)}
+              >
+                ← Back
+              </button>
+              <div className="cg-fc-route-summary">
+                <strong>{fromRoom.n}</strong>
+                <span>→</span>
+                <strong>{toRoom.n}</strong>
               </div>
             </div>
 
-            {/* Turn-by-Turn Directions */}
-            <div className="directions-section">
-              <h3 className="directions-title">Turn-by-Turn Directions</h3>
-              <div className="directions-list">
-                {directions.map((step, idx) => {
-                  const isFloorChange = step.floorChange || (step.action && (step.action.includes("Elevator") || step.action.includes("Ramp")));
-                  return (
-                    <div key={idx} className={`direction-step ${isFloorChange ? "floor-change" : ""}`}>
-                      <div className="step-number">{idx + 1}</div>
-                      <div className="step-content">
-                        <div className="step-action">
-                          {step.action}
-                          {isFloorChange && distanceInfo?.floorChanges && (
-                            <span className="floor-change-badge">
-                              {distanceInfo.floorChanges.find(fc => fc.from === step.from && fc.to === step.to)?.connection === "elevator" ? "🛗 Elevator" : "📶 Stairs"}
-                              {step.fromFloor !== step.toFloor && ` (Floor ${step.fromFloor} → ${step.toFloor})`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="step-route">
-                          {step.from} → {step.to}
-                          {step.distance && <span className="step-distance">({step.distance}m)</span>}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+            <div className="cg-fc-metrics">
+              <div className="cg-fc-metric">
+                <span>Distance</span>
+                <strong>~{routeDetails.meters} m</strong>
               </div>
+              <div className="cg-fc-metric">
+                <span>Walk time</span>
+                <strong>~{Math.max(1, Math.round(routeDetails.timeSec / 60))} min</strong>
+              </div>
+              <div className="cg-fc-metric">
+                <span>Floors</span>
+                <strong>
+                  {routeDetails.floorChanges > 0
+                    ? `${FN[fromRoom.f]} → ${FN[toRoom.f]}`
+                    : `${FN[toRoom.f]} only`}
+                </strong>
+              </div>
+            </div>
 
-              {/* Floor Change Guide */}
-              {distanceInfo?.floorChanges.length > 0 && (
-                <div className="floor-change-guide">
-                  <h4>Multi-Floor Navigation Guide</h4>
-                  <p>
-                    {distanceInfo.floorChanges.map(fc => 
-                      `${fc.connection === "elevator" ? "Take the elevator" : "Use the stairs"} from Floor ${fc.fromFloor} to Floor ${fc.toFloor} at ${fc.from}`
-                    ).join(" · ")}
-                  </p>
+            {/* Exact Campus Building 3D Map View */}
+            <div className="cg-3d-map">
+              <canvas ref={canvasRef} className="cg-3d-canvas" />
+
+              {navBanner && (
+                <div className="cg-3d-ban" role="status">
+                  <div className="cg-3d-ban-body">
+                    <span>{navBanner.text}</span>
+                    {!navBanner.done && <small>{navBanner.metersLeft} m left</small>}
+                  </div>
+                  {navBanner.done && (
+                    <button
+                      type="button"
+                      className="cg-3d-ban-close"
+                      aria-label="Dismiss arrival banner"
+                      onClick={() => controllerRef.current?.dismissBanner()}
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Simple Guidance */}
-              <div className="simple-guidance">
-                <h4>In Simple Terms:</h4>
-                <p>
-                  From <strong>{startCoords?.label || "your location"}</strong> to <strong>{endCoords?.label || "your destination"}</strong>
-                  {distanceInfo ? (
-                    <> — walk <strong>{distanceInfo.meters} meters</strong> (<strong>{Math.round(distanceInfo.timeSec / 60)} minutes</strong>)</>
-                  ) : null}
-                </p>
-                {distanceInfo?.floorChanges.length > 0 && (
-                  <p>
-                    You'll need to change floors. Use the {distanceInfo.floorChanges[0]?.connection === "elevator" ? "elevator" : "stairs"} at {distanceInfo.floorChanges[0]?.from} to get to Floor {distanceInfo.floorChanges[0]?.toFloor}.
-                  </p>
-                )}
+              <div className="cg-3d-side">
+                {FLOOR_BUTTONS.map((btn) => (
+                  <button
+                    key={btn.label}
+                    type="button"
+                    aria-label={btn.aria}
+                    className={currentFloor === btn.value ? "on" : ""}
+                    onClick={() => controllerRef.current?.setFloor(btn.value)}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
               </div>
 
-              {/* Back Button */}
-              <button className="btn btn-outline" onClick={handleBackToSearch} style={{ marginTop: "16px", width: "100%" }}>
-                ← Back to Search
+              <div className="cg-3d-zm">
+                {currentFloor < 0 && (
+                  <button
+                    type="button"
+                    className={`cg-3d-rf ${roofOn ? "" : "off"}`}
+                    aria-label="Show or hide roof"
+                    aria-pressed={roofOn}
+                    onClick={handleToggleRoof}
+                  >
+                    Roof
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Toggle 2D and 3D"
+                  onClick={handleToggleFlat}
+                >
+                  {flat ? "3D" : "2D"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  onClick={() => controllerRef.current?.zoomIn()}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  onClick={() => controllerRef.current?.zoomOut()}
+                >
+                  −
+                </button>
+              </div>
+            </div>
+
+            <div className="cg-fc-walk-actions">
+              {navMode !== "nav" ? (
+                <button type="button" className="cg-3d-btn" onClick={handleStartWalk}>
+                  {navMode === "done" ? "Replay Walk" : "Start Guided Walk"}
+                </button>
+              ) : (
+                <button type="button" className="cg-3d-btn ghost" onClick={handleResetWalk}>
+                  Reset Route
+                </button>
+              )}
+              <button
+                type="button"
+                className="cg-3d-btn ghost"
+                onClick={() => controllerRef.current?.setFloor(-1)}
+              >
+                Whole Building
               </button>
+            </div>
+
+            <div className="cg-3d-lg">
+              {LEGEND_KEYS.map((key) => (
+                <span key={key}>
+                  <i style={{ background: `rgb(${CATC[key].join(",")})` }} />
+                  {CATN[key]}
+                </span>
+              ))}
+            </div>
+
+            <div className="cg-fc-card">
+              <h3 className="cg-fc-dir-title">Turn-by-Turn Directions</h3>
+              <div className="cg-fc-steps">
+                {routeDetails.steps.map((s, idx) => (
+                  <div
+                    key={idx}
+                    className={`cg-fc-step ${s.isFloorChange ? "floor-change" : ""}`}
+                  >
+                    <span className="cg-fc-step-num">{idx + 1}</span>
+                    <div className="cg-fc-step-body">
+                      <strong>{s.text}</strong>
+                      <small>
+                        {s.isFloorChange
+                          ? `Stairs: ${FN[s.fromFloor]} → ${FN[s.toFloor]} floor`
+                          : `${FN[s.toFloor]} floor${s.distanceMeters ? ` · ${s.distanceMeters} m` : ""}`}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -537,8 +615,10 @@ export default function FindClassroom() {
           <div className="scanner-overlay" onClick={stopQRScanner}>
             <div className="scanner-modal" onClick={(e) => e.stopPropagation()}>
               <div className="scanner-header">
-                <h3>Scan QR Code</h3>
-                <button type="button" className="modal-close-btn" onClick={stopQRScanner}>✕</button>
+                <h3>Scan Location QR Code</h3>
+                <button type="button" className="modal-close-btn" onClick={stopQRScanner}>
+                  ✕
+                </button>
               </div>
               <div className="scanner-body">
                 {cameraError ? (
@@ -546,14 +626,22 @@ export default function FindClassroom() {
                     <p>{cameraError}</p>
                     <label className="btn btn-primary">
                       Upload QR Image
-                      <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} hidden />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleFileUpload}
+                        hidden
+                      />
                     </label>
                   </div>
                 ) : (
                   <>
                     <video ref={videoRef} className="qr-video" playsInline muted />
-                    <div className="scanner-frame"></div>
-                    <p style={{ textAlign: "center", fontSize: "0.8rem", color: "#64748b", marginTop: "8px" }}>Point camera at a location QR code</p>
+                    <div className="scanner-frame" />
+                    <p style={{ textAlign: "center", fontSize: "0.8rem", color: "#64748b", marginTop: "8px" }}>
+                      Point camera at a location QR code
+                    </p>
                   </>
                 )}
               </div>

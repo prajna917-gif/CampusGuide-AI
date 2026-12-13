@@ -11,6 +11,7 @@ export default function QRGenerator() {
   const [generating, setGenerating] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
+  const [qrMap, setQrMap] = useState({});
 
   useEffect(() => {
     loadRooms();
@@ -21,6 +22,14 @@ export default function QRGenerator() {
     try {
       const data = await getClassrooms();
       setRooms(data);
+      // Generate QR for every room once; reuse cached for existing rooms.
+      const map = {};
+      for (const room of data) {
+        const id = `r_${room.room_number}`;
+        const qr = await generateQRForLocation(id, `Room ${room.room_number}`, { sizeKey: "door_sticker" });
+        if (qr?.dataUrl) map[id] = qr;
+      }
+      setQrMap(map);
     } catch (err) {
       console.error(err);
     } finally {
@@ -43,6 +52,7 @@ export default function QRGenerator() {
       const qr = await generateQRForLocation(selectedRoom, `Room ${selectedRoom}`, { sizeKey: "door_sticker" });
       if (qr?.dataUrl) {
         setQrPreview(qr);
+        setQrMap((m) => ({ ...m, [selectedRoom]: qr }));
       } else {
         showToast("Could not generate QR code", "error");
       }
@@ -58,8 +68,12 @@ export default function QRGenerator() {
     try {
       const codes = [];
       for (const room of rooms) {
-        const qr = await generateQRForLocation(`r_${room.room_number}`, `Room ${room.room_number}`, { sizeKey: "door_sticker" });
-        if (qr?.dataUrl) codes.push(qr);
+        const id = `r_${room.room_number}`;
+        const qr = qrMap[id] || (await generateQRForLocation(id, `Room ${room.room_number}`, { sizeKey: "door_sticker" }));
+        if (qr?.dataUrl) {
+          if (!qrMap[id]) setQrMap((m) => ({ ...m, [id]: qr }));
+          codes.push(qr);
+        }
       }
       if (codes.length === 0) {
         showToast("No rooms to generate codes for", "error");
@@ -151,8 +165,12 @@ export default function QRGenerator() {
             <div className="loading-state"><div className="spinner" /><p>Loading rooms...</p></div>
           ) : (
             <div className="qr-gen-room-list">
-              {rooms.map((room) => (
+              {rooms.map((room) => {
+                const id = `r_${room.room_number}`;
+                const qr = qrMap[id];
+                return (
                 <div key={room.id} className="qr-gen-room-item">
+                  {qr?.dataUrl && <img src={qr.dataUrl} alt={`QR ${room.room_number}`} className="qr-gen-room-thumb" width={48} height={48} />}
                   <div className="qr-gen-room-info">
                     <span className="room-pill">Room {room.room_number}</span>
                     <span className="floor-badge">Floor {room.floor}</span>
@@ -161,20 +179,21 @@ export default function QRGenerator() {
                   <button
                     className="btn btn-sm btn-outline"
                     onClick={async () => {
-                      setSelectedRoom(`r_${room.room_number}`);
+                      setSelectedRoom(id);
                       setGenerating(true);
                       try {
-                        const qr = await generateQRForLocation(`r_${room.room_number}`, `Room ${room.room_number}`, { sizeKey: "door_sticker" });
-                        if (qr?.dataUrl) setQrPreview(qr);
+                        const q = await generateQRForLocation(id, `Room ${room.room_number}`, { sizeKey: "door_sticker" });
+                        if (q?.dataUrl) { setQrPreview(q); setQrMap((m) => ({ ...m, [id]: q })); }
                       } finally {
                         setGenerating(false);
                       }
                     }}
                   >
-                    Generate
+                    {qr ? "Regenerate" : "Generate"}
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

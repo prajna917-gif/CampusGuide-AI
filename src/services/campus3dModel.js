@@ -721,6 +721,41 @@ export function routeDist(l) {
   return Math.round(s * 0.75);
 }
 
+export function buildRouteDetails(fromRoom, toRoom) {
+  const startDot = fromRoom
+    ? { x: fromRoom.cx, y: fromRoom.cy, f: fromRoom.f, name: fromRoom.n }
+    : { x: 59.75, y: 34, f: 0, name: "Entrance" };
+  const path = buildRoute(startDot, toRoom);
+  const meters = routeDist(path);
+  const steps = [];
+  let floorChanges = 0;
+
+  for (let i = 1; i < path.length; i++) {
+    const prev = path[i - 1];
+    const curr = path[i];
+    const isFloorChange = prev.f !== curr.f;
+    if (isFloorChange) floorChanges += 1;
+    const segMeters = isFloorChange
+      ? 0
+      : Math.round(Math.hypot(curr.x - prev.x, curr.y - prev.y) * 0.75);
+    steps.push({
+      text: curr.say || `Move to ${FN[curr.f]} floor`,
+      fromFloor: prev.f,
+      toFloor: curr.f,
+      isFloorChange,
+      distanceMeters: segMeters,
+    });
+  }
+
+  return {
+    path,
+    meters: Math.max(5, meters),
+    timeSec: Math.max(20, Math.round(Math.max(5, meters) * 1.2)),
+    floorChanges,
+    steps,
+  };
+}
+
 /* ---------- canvas renderer ---------- */
 export function createCampus3DController(canvas, callbacks) {
   const ctx = canvas.getContext("2d");
@@ -1608,6 +1643,28 @@ export function createCampus3DController(canvas, callbacks) {
       callbacks.onModeChange?.("idle");
       emitNavUpdate();
       inv();
+    },
+    showRoute(fromRoom, toRoom, showAllFloors = false) {
+      if (!toRoom) return null;
+      if (fromRoom) {
+        dot = { x: fromRoom.cx, y: fromRoom.cy, f: fromRoom.f, name: fromRoom.n };
+      } else {
+        dot = { x: 59.75, y: 34, f: 0, name: "Entrance" };
+      }
+      sel = toRoom;
+      rt = buildRoute(dot, sel);
+      nav = null;
+      vf = showAllFloors ? -1 : dot.f;
+      callbacks.onDotChange?.({ ...dot });
+      callbacks.onSelectRoom?.(sel);
+      callbacks.onFloorChange?.(vf);
+      callbacks.onModeChange?.("preview");
+      emitNavUpdate();
+      inv();
+      return {
+        meters: routeDist(rt),
+        hasStairs: dot.f !== sel.f,
+      };
     },
     destroy() {
       destroyed = true;
