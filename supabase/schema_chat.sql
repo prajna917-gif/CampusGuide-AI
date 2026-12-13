@@ -47,11 +47,29 @@ create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid()
     references auth.users(id) on delete cascade,
-  conversation_id uuid references public.conversations(id) on delete cascade,
   role text not null check (role in ('user', 'assistant')),
   content text not null,
   created_at timestamptz default now()
 );
+
+-- Add conversation_id column if the table already existed without it
+alter table public.chat_messages
+  add column if not exists conversation_id uuid
+    references public.conversations(id) on delete cascade;
+
+-- Add foreign key constraint if it doesn't already exist
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'chat_messages_conversation_id_fkey'
+      and conrelid = 'public.chat_messages'::regclass
+  ) then
+    alter table public.chat_messages
+      add constraint chat_messages_conversation_id_fkey
+      foreign key (conversation_id) references public.conversations(id) on delete cascade;
+  end if;
+end $$;
 
 alter table public.chat_messages enable row level security;
 
