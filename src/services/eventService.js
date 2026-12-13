@@ -15,7 +15,7 @@ export function getEventMeta(type) {
   return EVENT_TYPE_META[type] || EVENT_TYPE_META.other;
 }
 
-export async function getEvents({ status, upcoming = true, today = false, past = false } = {}) {
+export async function getEvents({ status, upcoming = true, today = false, past = false, role } = {}) {
   let query = supabase
     .from("events")
     .select("*")
@@ -28,6 +28,10 @@ export async function getEvents({ status, upcoming = true, today = false, past =
     query = query.in("status", ["upcoming", "today"]);
   } else if (past) {
     query = query.eq("status", "past");
+  }
+
+  if (role) {
+    query = query.contains("target_roles", [role]);
   }
 
   const { data, error } = await query;

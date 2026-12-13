@@ -124,63 +124,148 @@ function saveLocalTimetable(rows) {
   }
 }
 
-function seedDemoTimetable() {
-  const existing = getLocalTimetable();
-  const demoClassKey = { year: 3, branch: "CSE", section: "B", semester: 5 };
-  
-  // Remove any existing demo class data to avoid duplicates
-  const otherData = existing.filter((r) => !sameClass(r, demoClassKey));
-  
-  const demoData = [
-    { id: 1, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
-    { id: 2, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
-    { id: 3, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
-    { id: 4, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
-    { id: 5, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "CN Lab", faculty: "Dr. Rajesh K", room: "Lab 3", subject_code: "CS501L" },
-    { id: 6, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "CN Lab", faculty: "Dr. Rajesh K", room: "Lab 3", subject_code: "CS501L" },
-
-    { id: 7, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
-    { id: 8, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
-    { id: 9, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
-    { id: 10, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
-    { id: 11, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "DBMS Lab", faculty: "Prof. Anita S", room: "Lab 2", subject_code: "CS502L" },
-    { id: 12, year: 3, branch: "CSE", section: "B", semester: 5, day: "Tuesday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "DBMS Lab", faculty: "Prof. Anita S", room: "Lab 2", subject_code: "CS502L" },
-
-    { id: 13, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
-    { id: 14, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
-    { id: 15, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
-    { id: 16, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
-    { id: 17, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "OS Lab", faculty: "Dr. Vikram P", room: "Lab 1", subject_code: "CS503L" },
-    { id: 18, year: 3, branch: "CSE", section: "B", semester: 5, day: "Wednesday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "OS Lab", faculty: "Dr. Vikram P", room: "Lab 1", subject_code: "CS503L" },
-
-    { id: 19, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
-    { id: 20, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
-    { id: 21, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
-    { id: 22, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Operating Systems", faculty: "Dr. Vikram P", room: "204", subject_code: "CS503" },
-    { id: 23, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "WT Lab", faculty: "Prof. Arun M", room: "Lab 3", subject_code: "CS505L" },
-    { id: 24, year: 3, branch: "CSE", section: "B", semester: 5, day: "Thursday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "WT Lab", faculty: "Prof. Arun M", room: "Lab 3", subject_code: "CS505L" },
-
-    { id: 25, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Web Technologies", faculty: "Prof. Arun M", room: "204", subject_code: "CS505" },
-    { id: 26, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
-    { id: 27, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Software Engineering", faculty: "Prof. Meera N", room: "204", subject_code: "CS504" },
-    { id: 28, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
-    { id: 29, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 5, start_time: "13:20:00", end_time: "14:10:00", subject: "Project Work", faculty: "Prof. Meera N", room: "204", subject_code: "CS506" },
-    { id: 30, year: 3, branch: "CSE", section: "B", semester: 5, day: "Friday", period_number: 6, start_time: "14:15:00", end_time: "15:05:00", subject: "Project Work", faculty: "Prof. Meera N", room: "204", subject_code: "CS506" },
-
-    { id: 31, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Seminar", faculty: "Dr. Rajesh K", room: "Seminar Hall", subject_code: "CS507" },
-    { id: 32, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Seminar", faculty: "Dr. Rajesh K", room: "Seminar Hall", subject_code: "CS507" },
-    { id: 33, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 3, start_time: "10:35:00", end_time: "11:25:00", subject: "Elective - AI/ML", faculty: "Prof. Arun M", room: "204", subject_code: "CS508" },
-    { id: 34, year: 3, branch: "CSE", section: "B", semester: 5, day: "Saturday", period_number: 4, start_time: "11:30:00", end_time: "12:20:00", subject: "Elective - AI/ML", faculty: "Prof. Arun M", room: "204", subject_code: "CS508" },
+function generateTimetableForClass(classKey, startId) {
+  const { year, branch, section, semester } = classKey;
+  const subjects = [
+    { code: "CS501", name: "Computer Networks", faculty: "Dr. Rajesh K", room: "204" },
+    { code: "CS502", name: "Database Management Systems", faculty: "Prof. Anita S", room: "204" },
+    { code: "CS503", name: "Operating Systems", faculty: "Dr. Vikram P", room: "204" },
+    { code: "CS504", name: "Software Engineering", faculty: "Prof. Meera N", room: "204" },
+    { code: "CS505", name: "Web Technologies", faculty: "Prof. Arun M", room: "204" },
+    { code: "CS506", name: "Project Work", faculty: "Prof. Meera N", room: "204" },
+    { code: "CS507", name: "Seminar", faculty: "Dr. Rajesh K", room: "Seminar Hall" },
+    { code: "CS508", name: "Elective - AI/ML", faculty: "Prof. Arun M", room: "204" },
+  ];
+  const labSubjects = [
+    { code: "CS501L", name: "CN Lab", faculty: "Dr. Rajesh K", room: "Lab 3" },
+    { code: "CS502L", name: "DBMS Lab", faculty: "Prof. Anita S", room: "Lab 2" },
+    { code: "CS503L", name: "OS Lab", faculty: "Dr. Vikram P", room: "Lab 1" },
+    { code: "CS505L", name: "WT Lab", faculty: "Prof. Arun M", room: "Lab 3" },
   ];
 
-  const withTimestamps = demoData.map((d, i) => ({
-    ...d,
-    created_at: new Date(Date.now() + i).toISOString(),
-    updated_at: new Date(Date.now() + i).toISOString(),
-  }));
+  const schedule = [
+    // Monday
+    { day: "Monday", periods: [
+      { p: 1, sub: 0 }, { p: 2, sub: 1 }, { p: 3, sub: 2 }, { p: 4, sub: 3 },
+      { p: 5, sub: 100 }, { p: 6, sub: 100 }
+    ]},
+    // Tuesday
+    { day: "Tuesday", periods: [
+      { p: 1, sub: 2 }, { p: 2, sub: 0 }, { p: 3, sub: 1 }, { p: 4, sub: 4 },
+      { p: 5, sub: 101 }, { p: 6, sub: 101 }
+    ]},
+    // Wednesday
+    { day: "Wednesday", periods: [
+      { p: 1, sub: 3 }, { p: 2, sub: 2 }, { p: 3, sub: 4 }, { p: 4, sub: 0 },
+      { p: 5, sub: 102 }, { p: 6, sub: 102 }
+    ]},
+    // Thursday
+    { day: "Thursday", periods: [
+      { p: 1, sub: 1 }, { p: 2, sub: 3 }, { p: 3, sub: 0 }, { p: 4, sub: 2 },
+      { p: 5, sub: 103 }, { p: 6, sub: 103 }
+    ]},
+    // Friday
+    { day: "Friday", periods: [
+      { p: 1, sub: 4 }, { p: 2, sub: 1 }, { p: 3, sub: 3 }, { p: 4, sub: 0 },
+      { p: 5, sub: 5 }, { p: 6, sub: 5 }
+    ]},
+    // Saturday
+    { day: "Saturday", periods: [
+      { p: 1, sub: 6 }, { p: 2, sub: 6 }, { p: 3, sub: 7 }, { p: 4, sub: 7 }
+    ]},
+  ];
 
-  saveLocalTimetable([...otherData, ...withTimestamps]);
-  return withTimestamps;
+  const times = [
+    { start: "08:30:00", end: "09:20:00" },
+    { start: "09:25:00", end: "10:15:00" },
+    { start: "10:35:00", end: "11:25:00" },
+    { start: "11:30:00", end: "12:20:00" },
+    { start: "13:20:00", end: "14:10:00" },
+    { start: "14:15:00", end: "15:05:00" },
+  ];
+
+  let id = startId;
+  const data = [];
+
+  schedule.forEach(({ day, periods }) => {
+    periods.forEach(({ p, sub }) => {
+      const time = times[p - 1];
+      let subject, faculty, room, subjectCode;
+      
+      if (sub >= 100) {
+        const lab = labSubjects[sub - 100];
+        subject = lab.name;
+        faculty = lab.faculty;
+        room = lab.room;
+        subjectCode = lab.code;
+      } else {
+        const s = subjects[sub];
+        subject = s.name;
+        faculty = s.faculty;
+        room = s.room;
+        subjectCode = s.code;
+      }
+
+      data.push({
+        id: id++,
+        year,
+        branch,
+        section,
+        semester,
+        day,
+        period_number: p,
+        start_time: time.start,
+        end_time: time.end,
+        subject,
+        faculty,
+        room,
+        subject_code: subjectCode,
+      });
+    });
+  });
+
+  return { data, nextId: id };
+}
+
+function seedAllDemoTimetables() {
+  const existing = getLocalTimetable();
+  
+  const classCombinations = [
+    { year: 1, branch: "CSE", section: "A", semester: 1 },
+    { year: 1, branch: "CSE", section: "B", semester: 1 },
+    { year: 1, branch: "CSE", section: "C", semester: 1 },
+    { year: 2, branch: "CSE", section: "A", semester: 3 },
+    { year: 2, branch: "CSE", section: "B", semester: 3 },
+    { year: 3, branch: "CSE", section: "A", semester: 5 },
+    { year: 3, branch: "CSE", section: "B", semester: 5 },
+    { year: 3, branch: "CSE", section: "C", semester: 5 },
+    { year: 4, branch: "CSE", section: "A", semester: 7 },
+    { year: 4, branch: "CSE", section: "B", semester: 7 },
+    { year: 1, branch: "ECE", section: "A", semester: 1 },
+    { year: 2, branch: "ECE", section: "A", semester: 3 },
+    { year: 3, branch: "ECE", section: "A", semester: 5 },
+    { year: 1, branch: "MECH", section: "A", semester: 1 },
+    { year: 1, branch: "CIVIL", section: "A", semester: 1 },
+    { year: 1, branch: "ISE", section: "A", semester: 1 },
+  ];
+
+  let nextId = existing.length > 0 ? Math.max(...existing.map(r => Number(r.id) || 0)) + 1 : 1;
+  
+  classCombinations.forEach(cls => {
+    const hasData = existing.some(r => sameClass(r, cls));
+    if (!hasData) {
+      const { data, nextId: newNextId } = generateTimetableForClass(cls, nextId);
+      existing.push(...data);
+      nextId = newNextId;
+    }
+  });
+
+  saveLocalTimetable(existing);
+  return existing;
+}
+
+function seedDemoTimetable() {
+  seedAllDemoTimetables();
 }
 
 function sameClass(row, cls) {

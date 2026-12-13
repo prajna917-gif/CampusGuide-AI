@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
+import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
 import AppLayout from "../components/AppLayout";
 import { getEvents, getEventMeta, formatEventDate, formatEventTime } from "../services/eventService";
 
 export default function Events() {
+  const { profile } = useAuth();
+  const role = profile?.role;
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("upcoming"); // upcoming | today | past
@@ -15,7 +18,7 @@ export default function Events() {
   async function loadEvents() {
     setLoading(true);
     try {
-      const data = await getEvents({ upcoming: tab !== "past", past: tab === "past" });
+      const data = await getEvents({ upcoming: tab !== "past", past: tab === "past", role });
       setEvents(data);
     } catch (err) {
       console.error("Failed to load events:", err);

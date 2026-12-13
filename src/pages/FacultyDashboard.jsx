@@ -10,14 +10,17 @@ import {
   NOTIF_ICON,
   timeAgo,
 } from "../services/notificationService";
+import { getEvents, getEventMeta, formatEventDate, formatEventTime } from "../services/eventService";
 
 export default function FacultyDashboard() {
   const { profile } = useAuth();
   const facultyName = profile?.name || "Dr. Sneha";
-  const [activeTab, setActiveTab] = useState("cards"); // "cards" | "notifications"
+  const [activeTab, setActiveTab] = useState("cards"); // "cards" | "notifications" | "events"
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
 
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
@@ -27,9 +30,21 @@ export default function FacultyDashboard() {
     setNotifLoading(false);
   }, [profile?.role]);
 
+  const loadEvents = useCallback(async () => {
+    setEventsLoading(true);
+    const role = profile?.role;
+    const [data] = await Promise.all([getEvents({ upcoming: true, past: false, role })]);
+    setEvents(data);
+    setEventsLoading(false);
+  }, [profile?.role]);
+
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    loadEvents();
+  }, [activeTab, loadEvents]);
 
   async function handleMarkRead(id) {
     await markAsRead(id);
@@ -56,19 +71,29 @@ export default function FacultyDashboard() {
         <p className="greeting-sub">Here's your faculty dashboard.</p>
       </div>
 
-      {/* Tab Bar: Quick Cards & Notifications only */}
+      {/* Tab Bar: Quick Cards, Notifications & Events */}
       <div className="faculty-tab-bar">
-        {["cards", "notifications"].map((tab) => (
+        {["cards", "notifications", "events"].map((tab) => (
           <button
             key={tab}
             className={`faculty-tab-btn${activeTab === tab ? " active" : ""}`}
             onClick={() => setActiveTab(tab)}
           >
-            {tab === "cards" ? "Quick Cards" : (
+            {tab === "cards" ? "Quick Cards" : tab === "notifications" ? (
               <span style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                 Notifications
                 {unreadCount > 0 && (
                   <span className="notif-badge">{unreadCount > 9 ? "9+" : unreadCount}</span>
+                )}
+              </span>
+            ) : (
+              <span style={{ position: "relative", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                Events
+                {eventsLoading && (
+                  <span className="spinner-small" />
+                )}
+                {events.length > 0 && (
+                  <span className="notif-badge">{events.length}</span>
                 )}
               </span>
             )}
@@ -179,6 +204,81 @@ export default function FacultyDashboard() {
                   <div className="notification-time">{timeAgo(notif.created_at)}</div>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── EVENTS ── */}
+      {activeTab === "events" && (
+        <div className="events-panel">
+          <div className="events-panel-header">
+            <h2>Events</h2>
+            {eventsLoading ? (
+              <div className="empty-state"><span className="empty-icon">⏳</span><p>Loading events…</p></div>
+            ) : events.length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-icon">🎉</span>
+                <p>No events found</p>
+              </div>
+            ) : (
+              <span className="event-count-badge">{events.length} events</span>
+            )}
+          </div>
+
+          {eventsLoading ? (
+            <div className="loading-state">
+              <div className="spinner" />
+              <p className="muted">Loading events…</p>
+            </div>
+          ) : events.length === 0 ? (
+            <div className="empty-state">
+              <span className="empty-icon">🎉</span>
+              <p>No events found</p>
+            </div>
+          ) : (
+            <div className="events-list">
+              {events.map((ev) => {
+                const meta = getEventMeta(ev.event_type);
+                return (
+                  <div key={ev.id} className="event-card" style={{ borderLeftColor: meta.color }}>
+                    <div className="event-header">
+                      <div className="event-title-row">
+                        <span className="event-icon">{meta.icon}</span>
+                        <h3 className="event-title">{ev.title}</h3>
+                      </div>
+                      <span className="event-status-badge" data-status={ev.status}>
+                        {ev.status}
+                      </span>
+                    </div>
+
+                    <p className="event-description">{ev.description}</p>
+
+                    <div className="event-details-grid">
+                      <div className="event-detail">
+                        <span className="detail-label">📅 Date</span>
+                        <span className="detail-value">{formatEventDate(ev.event_date)}</span>
+                      </div>
+                      <div className="event-detail">
+                        <span className="detail-label">⏰ Time</span>
+                        <span className="detail-value">{formatEventTime(ev.start_time)} - {formatEventTime(ev.end_time)}</span>
+                      </div>
+                      {ev.location && (
+                        <div className="event-detail">
+                          <span className="detail-label">📍 Location</span>
+                          <span className="detail-value">{ev.location}</span>
+                        </div>
+                      )}
+                      {ev.organizer && (
+                        <div className="event-detail">
+                          <span className="detail-label">👤 Organizer</span>
+                          <span className="detail-value">{ev.organizer}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
