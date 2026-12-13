@@ -127,9 +127,10 @@ function saveLocalTimetable(rows) {
 function seedDemoTimetable() {
   const existing = getLocalTimetable();
   const demoClassKey = { year: 3, branch: "CSE", section: "B", semester: 5 };
-  const hasDemoData = existing.some((r) => sameClass(r, demoClassKey));
-  if (hasDemoData) return;
-
+  
+  // Remove any existing demo class data to avoid duplicates
+  const otherData = existing.filter((r) => !sameClass(r, demoClassKey));
+  
   const demoData = [
     { id: 1, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 1, start_time: "08:30:00", end_time: "09:20:00", subject: "Computer Networks", faculty: "Dr. Rajesh K", room: "204", subject_code: "CS501" },
     { id: 2, year: 3, branch: "CSE", section: "B", semester: 5, day: "Monday", period_number: 2, start_time: "09:25:00", end_time: "10:15:00", subject: "Database Management Systems", faculty: "Prof. Anita S", room: "204", subject_code: "CS502" },
@@ -178,7 +179,7 @@ function seedDemoTimetable() {
     updated_at: new Date(Date.now() + i).toISOString(),
   }));
 
-  saveLocalTimetable(withTimestamps);
+  saveLocalTimetable([...otherData, ...withTimestamps]);
   return withTimestamps;
 }
 

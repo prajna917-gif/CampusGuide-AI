@@ -7716,6 +7716,7 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
   gap: 12px;
   padding: 14px 16px;
   border-bottom: 1px solid #f1f5f9;
+  flex-wrap: wrap;
 }
 
 .setting-row:last-child {
@@ -7947,11 +7948,20 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
 
   .setting-row {
     padding: 12px 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    justify-content: flex-start;
+  }
+
+  .setting-row > * {
+    width: 100%;
   }
 
   .setting-select {
     min-width: auto;
     font-size: 0.85rem;
+    width: 100%;
   }
 }
 
