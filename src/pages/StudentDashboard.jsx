@@ -9,8 +9,8 @@ import {
   markAllAsRead,
   NOTIF_ICON,
   timeAgo,
+  deleteNotification,
 } from "../services/notificationService";
-import { getEvents, getEventMeta, formatEventDate, formatEventTime } from "../services/eventService";
 import {
   loadStudentTimetable,
   todayName,
@@ -20,11 +20,34 @@ import {
 } from "../services/timetableService";
 import { getMyClassGroup, updateClassStatus } from "../services/classRepresentativeService";
 
+function classImageKey(cls) {
+  if (!cls) return null;
+  const ord = { 1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th" }[cls.year] || `${cls.year}th`;
+  return `timetable-${ord}-${String(cls.branch).toLowerCase()}-${String(cls.section).toLowerCase()}`;
+}
+
+function TimetableImage({ cls }) {
+  const key = classImageKey(cls);
+  const [hasImage, setHasImage] = useState(Boolean(key));
+  if (!key) return null;
+  return (
+    <div className="cg-timetable-image-wrapper">
+      <img
+        src={`/timetable-${key}.jpeg`}
+        alt={`Timetable for ${cls.branch} Year ${cls.year} Sec ${cls.section} Sem ${cls.semester}`}
+        className="cg-timetable-image"
+        onError={() => setHasImage(false)}
+      />
+      {!hasImage && <div className="cg-tt-empty">No timetable image available for this class.</div>}
+    </div>
+  );
+}
+
 function groupByDay(rows) {
   return rows.reduce((acc, row) => {
     (acc[row.day] ||= []).push(row);
     return acc;
-  }, {});
+  });
 }
 
 function TodayTimetablePanel({ timetableRows, classKey, now }) {
@@ -60,13 +83,7 @@ function TodayTimetablePanel({ timetableRows, classKey, now }) {
             </div>
           )}
         </div>
-        <div className="cg-timetable-image-wrapper">
-          <img
-            src="/timetable-5th-cse-b.jpeg"
-            alt="Timetable for 5th Semester CSE Section B"
-            className="cg-timetable-image"
-          />
-        </div>
+        <TimetableImage cls={classKey} />
         <div className="cg-tt-empty">No classes scheduled for today.</div>
       </div>
     );
@@ -92,13 +109,7 @@ function TodayTimetablePanel({ timetableRows, classKey, now }) {
         )}
       </div>
 
-      <div className="cg-timetable-image-wrapper">
-        <img
-          src="/timetable-5th-cse-b.jpeg"
-          alt="Timetable for 5th Semester CSE Section B"
-          className="cg-timetable-image"
-        />
-      </div>
+      <TimetableImage cls={classKey} />
 
       <div className="cg-timetable-content">
         <div className="cg-now-grid">
@@ -260,7 +271,13 @@ export default function StudentDashboard() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
     );
-    setUnreadCount((c) => Math.max(0, c - 1));
+    // Refetch fresh count from Supabase instead of decrementing locally
+    const { profile } = useAuth();
+    const [, count] = await Promise.all([
+      getNotifications(30, profile?.role),
+      getUnreadCount(profile?.role)
+    ]);
+    setUnreadCount(count);
   }
 
   async function handleMarkAllRead() {
@@ -425,6 +442,14 @@ export default function StudentDashboard() {
                     <div className="notification-message" style={{ color: "#475569", fontSize: "0.9rem" }}>{notif.message}</div>
                   </div>
                   <div className="notification-time cg-notif-time" style={{ color: "#6B7280", fontSize: "0.8rem" }}>{timeAgo(notif.created_at)}</div>
+                  <div className="notification-actions cg-notif-actions">
+                    <button className="btn-sm btn-outline cg-btn" onClick={() => handleMarkRead(notif.id)}>
+                      Read
+                    </button>
+                    <button className="btn-sm btn-danger cg-btn" onClick={() => deleteNotification(notif.id)}>
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
