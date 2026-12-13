@@ -3,7 +3,8 @@ import AdminLayout from "../components/AdminLayout";
 import { assignClassRepresentative, getClassGroups, getStudents } from "../services/classRepresentativeService";
 
 function groupKey(student) {
-  return `${student.year || ""}|${student.branch || ""}|${student.section || ""}|${student.semester || ""}`;
+  const number = (value) => String(value || "").replace(/\D/g, "");
+  return `${number(student.year)}|${String(student.branch || "").trim().toUpperCase()}|${String(student.section || "").trim().toUpperCase()}|${number(student.semester)}`;
 }
 
 function formatGroup(group) {
@@ -71,7 +72,7 @@ export default function ManageClassRepresentatives() {
               <table className="custom-data-table">
                 <thead><tr><th>Class group</th><th>Students</th><th>Class representative</th></tr></thead>
                 <tbody>{visibleGroups.map((group) => {
-                  const options = studentsByGroup[`${group.year}|${group.branch}|${group.section}|${group.semester}`] || [];
+                  const options = studentsByGroup[`${group.year}|${String(group.branch).toUpperCase()}|${String(group.section).toUpperCase()}|${group.semester}`] || [];
                   return <tr key={group.id}>
                     <td><strong>{formatGroup(group)}</strong><div className="cell-muted">Status: {group.class_status === "has_class" ? "Class scheduled" : "Empty"}</div></td>
                     <td>{options.length}</td>

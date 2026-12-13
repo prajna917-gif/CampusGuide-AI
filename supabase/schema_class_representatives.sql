@@ -59,10 +59,10 @@ for select using (
     select 1 from public.profiles p
     where p.id = auth.uid()
       and p.role = 'student'
-      and p.year = class_groups.year::text
-      and upper(coalesce(p.branch, '')) = upper(class_groups.branch)
+      and public.cg_num(p.year) = class_groups.year
+      and upper(coalesce(p.branch, public.cg_branch_code(null, p.department))) = upper(class_groups.branch)
       and upper(coalesce(p.section, '')) = upper(class_groups.section)
-      and p.semester = class_groups.semester::text
+      and public.cg_num(p.semester) = class_groups.semester
   )
 );
 
