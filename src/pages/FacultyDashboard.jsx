@@ -8,6 +8,7 @@ import {
   markAsRead,
   markAllAsRead,
   NOTIF_ICON,
+  NOTIF_UPDATED_EVENT,
   timeAgo,
   deleteNotification,
 } from "../services/notificationService";
@@ -25,11 +26,14 @@ export default function FacultyDashboard() {
 
   const loadNotifications = useCallback(async () => {
     setNotifLoading(true);
-    const [data, count] = await Promise.all([getNotifications(30, profile?.role), getUnreadCount(profile?.role)]);
+    const [data, count] = await Promise.all([
+      getNotifications(30, profile?.role, profile?.id),
+      getUnreadCount(profile?.role, profile?.id),
+    ]);
     setNotifications(data);
     setUnreadCount(count);
     setNotifLoading(false);
-  }, [profile?.role]);
+  }, [profile?.role, profile?.id]);
 
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
@@ -41,30 +45,51 @@ export default function FacultyDashboard() {
 
   useEffect(() => {
     loadNotifications();
-  }, [loadNotifications]);
+    const onSync = () => {
+      getNotifications(30, profile?.role, profile?.id).then((data) => {
+        setNotifications(data);
+        setUnreadCount(data.filter((n) => !n.is_read).length);
+      }).catch(() => {});
+    };
+    window.addEventListener(NOTIF_UPDATED_EVENT, onSync);
+    return () => window.removeEventListener(NOTIF_UPDATED_EVENT, onSync);
+  }, [loadNotifications, profile?.role, profile?.id]);
+
+  useEffect(() => {
+    if (activeTab === "notifications" && unreadCount > 0) {
+      markAllAsRead(profile?.role, profile?.id).then(() => {
+        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+        setUnreadCount(0);
+      });
+    }
+  }, [activeTab, unreadCount, profile?.role, profile?.id]);
 
   useEffect(() => {
     loadEvents();
   }, [activeTab, loadEvents]);
 
   async function handleMarkRead(id) {
-    await markAsRead(id);
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-    );
-    // Refetch fresh count from Supabase instead of decrementing locally
-    const { profile } = useAuth();
-    const [, count] = await Promise.all([
-      getNotifications(30, profile?.role),
-      getUnreadCount(profile?.role)
-    ]);
-    setUnreadCount(count);
+    await markAsRead(id, profile?.role, profile?.id);
+    setNotifications((prev) => {
+      const next = prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+      setUnreadCount(next.filter((n) => !n.is_read).length);
+      return next;
+    });
   }
 
   async function handleMarkAllRead() {
-    await markAllAsRead();
+    await markAllAsRead(profile?.role, profile?.id);
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnreadCount(0);
+  }
+
+  async function handleDeleteNotification(id) {
+    await deleteNotification(id, profile?.role, profile?.id);
+    setNotifications((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      setUnreadCount(next.filter((n) => !n.is_read).length);
+      return next;
+    });
   }
 
   return (
@@ -210,10 +235,18 @@ export default function FacultyDashboard() {
                   </div>
                   <div className="notification-time">{timeAgo(notif.created_at)}</div>
                   <div className="notification-actions">
-                    <button className="btn-sm btn-outline" onClick={() => handleMarkRead(notif.id)}>
-                      Read
-                    </button>
-                    <button className="btn-sm btn-danger" onClick={() => deleteNotification(notif.id)}>
+                    {!notif.is_read && (
+                      <button
+                        className="btn-sm btn-outline"
+                        onClick={(e) => { e.stopPropagation(); handleMarkRead(notif.id); }}
+                      >
+                        Read
+                      </button>
+                    )}
+                    <button
+                      className="btn-sm btn-danger"
+                      onClick={(e) => { e.stopPropagation(); handleDeleteNotification(notif.id); }}
+                    >
                       Delete
                     </button>
                   </div>
