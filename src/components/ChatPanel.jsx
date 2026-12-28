@@ -19,6 +19,7 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
   const [currentConvId, setCurrentConvId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -33,10 +34,9 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
       if (isDemo) { setLoaded(true); return; }
       try {
         const data = await getConversations();
-        if (!cancelled) setConversations(data);
-        if (data.length > 0 && !currentConvId) {
-          setCurrentConvId(data[0].id);
-        }
+        if (cancelled) return;
+        setConversations(data);
+        setCurrentConvId((prev) => prev || (data.length > 0 ? data[0].id : null));
       } catch (err) {
         console.warn("Conversations unavailable:", err.message);
       } finally {
@@ -45,7 +45,7 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
     }
     load();
     return () => { cancelled = true; };
-  }, [isDemo, currentConvId]);
+  }, [isDemo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -183,45 +183,60 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
   }
 
   const currentConv = conversations.find((c) => c.id === currentConvId);
+  const filteredConversations = conversations.filter((c) =>
+    c.title?.toLowerCase().includes(search.trim().toLowerCase())
+  );
 
   return (
     <div className={`chat-panel ${compact ? "chat-panel-compact" : "chat-panel-page"} ${showEmptyHint ? "chat-has-hint" : ""}`}>
-      <div className="chat-sidebar">
-        <div className="chat-sidebar-header">
-          <button
-            className="chat-new-btn"
-            onClick={handleNewChat}
-            disabled={creating || sending}
-            aria-label="New chat"
-          >
-            + New chat
-          </button>
+      {!compact && (
+        <div className="chat-sidebar">
+          <div className="chat-sidebar-header">
+            <button
+              className="chat-new-btn"
+              onClick={handleNewChat}
+              disabled={creating || sending}
+              aria-label="New chat"
+            >
+              + New chat
+            </button>
+            <input
+              className="chat-conv-search"
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search chats"
+              aria-label="Search previous chats"
+            />
+          </div>
+          <div className="chat-conv-list">
+            {filteredConversations.length === 0 ? (
+              <div className="chat-conv-empty">
+                <p>{conversations.length === 0 ? "No conversations yet" : "No matching chats"}</p>
+                <p className="chat-conv-empty-hint">
+                  {conversations.length === 0 ? "Start a new chat to begin." : "Try a different search."}
+                </p>
+              </div>
+            ) : (
+              filteredConversations.map((c) => (
+                <button
+                  key={c.id}
+                  className={`chat-conv-item ${currentConvId === c.id ? "active" : ""}`}
+                  onClick={() => handleSelectConv(c.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    handleDeleteConv(c.id);
+                  }}
+                  title="Right-click to delete"
+                >
+                  <span className="chat-conv-title">{c.title || "New chat"}</span>
+                  <span className="chat-conv-date">{new Date(c.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                </button>
+              ))
+            )}
+          </div>
         </div>
-        <div className="chat-conv-list">
-          {conversations.length === 0 ? (
-            <div className="chat-conv-empty">
-              <p>No conversations yet</p>
-              <p className="chat-conv-empty-hint">Start a new chat to begin.</p>
-            </div>
-          ) : (
-            conversations.map((c) => (
-              <button
-                key={c.id}
-                className={`chat-conv-item ${currentConvId === c.id ? "active" : ""}`}
-                onClick={() => handleSelectConv(c.id)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  handleDeleteConv(c.id);
-                }}
-                title="Right-click to delete"
-              >
-                <span className="chat-conv-title">{c.title}</span>
-                <span className="chat-conv-date">{new Date(c.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-              </button>
-            ))
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="chat-main">
         {currentConvId ? (
