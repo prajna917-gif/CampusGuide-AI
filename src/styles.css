@@ -10799,5 +10799,4 @@ a { color: var(--cg-blue); text-decoration: none; }
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
 }
-. c h a t - m s g - c r - l a b e l   {   b a c k g r o u n d :   # 3 b 6 c f 6 ;   c o l o r :   # f f f ;   p a d d i n g :   2 p x   6 p x ;   b o r d e r - r a d i u s :   3 p x ;   f o n t - s i z e :   0 . 6 5 r e m ;   f o n t - w e i g h t :   6 0 0 ;   m a r g i n - r i g h t :   4 p x ;   m i n - w i d t h :   1 6 p x ;   t e x t - a l i g n :   c e n t e r ;   }  
- 
+.chat-msg-cr-label { background: #3b6cf6; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 0.65rem; font-weight: 600; margin-right: 4px; min-width: 16px; text-align: center; }
