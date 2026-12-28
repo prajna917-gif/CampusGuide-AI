@@ -12,7 +12,16 @@ import {
   timeAgo,
   deleteNotification,
 } from "../services/notificationService";
-import { getEvents, getEventMeta, formatEventDate, formatEventTime } from "../services/eventService";
+import {
+  getEvents,
+  getEventMeta,
+  formatEventDate,
+  formatEventTime,
+  markEventRead,
+  markAllEventsRead,
+  dismissEventForUser,
+  EVENTS_UPDATED_EVENT,
+} from "../services/eventService";
 
 export default function FacultyDashboard() {
   const { profile } = useAuth();
@@ -23,6 +32,8 @@ export default function FacultyDashboard() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
   const [events, setEvents] = useState([]);
+  const [freshUnreadEventIds, setFreshUnreadEventIds] = useState(() => new Set());
+  const [unreadEventsCount, setUnreadEventsCount] = useState(0);
   const [eventsLoading, setEventsLoading] = useState(false);
 
   const loadNotifications = useCallback(async () => {
@@ -39,10 +50,11 @@ export default function FacultyDashboard() {
   const loadEvents = useCallback(async () => {
     setEventsLoading(true);
     const role = profile?.role;
-    const [data] = await Promise.all([getEvents({ upcoming: true, past: false, role })]);
+    const data = await getEvents({ upcoming: true, past: false, role, userId: profile?.id });
     setEvents(data);
+    setUnreadEventsCount(data.filter((ev) => !ev.is_read).length);
     setEventsLoading(false);
-  }, [profile?.role]);
+  }, [profile?.role, profile?.id]);
 
   useEffect(() => {
     loadNotifications();
@@ -73,7 +85,31 @@ export default function FacultyDashboard() {
 
   useEffect(() => {
     loadEvents();
-  }, [activeTab, loadEvents]);
+    const onEventsSync = () => {
+      getEvents({ upcoming: true, past: false, role: profile?.role, userId: profile?.id })
+        .then((data) => {
+          setEvents(data);
+          setUnreadEventsCount(data.filter((ev) => !ev.is_read).length);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener(EVENTS_UPDATED_EVENT, onEventsSync);
+    return () => window.removeEventListener(EVENTS_UPDATED_EVENT, onEventsSync);
+  }, [loadEvents, profile?.role, profile?.id]);
+
+  useEffect(() => {
+    if (activeTab === "events" && unreadEventsCount > 0) {
+      const newlySeen = new Set(events.filter((ev) => !ev.is_read).map((ev) => ev.id));
+      if (newlySeen.size > 0) {
+        setFreshUnreadEventIds((prev) => new Set([...prev, ...newlySeen]));
+      }
+      markAllEventsRead(events, profile?.role, profile?.id);
+      setUnreadEventsCount(0);
+    } else if (activeTab !== "events" && freshUnreadEventIds.size > 0) {
+      setFreshUnreadEventIds(new Set());
+      setEvents((prev) => prev.map((ev) => ({ ...ev, is_read: true })));
+    }
+  }, [activeTab, unreadEventsCount, events, freshUnreadEventIds.size, profile?.role, profile?.id]);
 
   async function handleMarkRead(id) {
     await markAsRead(id, profile?.role, profile?.id);
@@ -110,6 +146,41 @@ export default function FacultyDashboard() {
     });
   }
 
+  function handleMarkEventRead(id) {
+    markEventRead(id, profile?.role, profile?.id);
+    setFreshUnreadEventIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setEvents((prev) => {
+      const next = prev.map((ev) => (ev.id === id ? { ...ev, is_read: true } : ev));
+      setUnreadEventsCount(next.filter((ev) => !ev.is_read).length);
+      return next;
+    });
+  }
+
+  function handleMarkAllEventsRead() {
+    markAllEventsRead(events, profile?.role, profile?.id);
+    setFreshUnreadEventIds(new Set());
+    setEvents((prev) => prev.map((ev) => ({ ...ev, is_read: true })));
+    setUnreadEventsCount(0);
+  }
+
+  function handleDeleteEvent(id) {
+    dismissEventForUser(id, profile?.role, profile?.id);
+    setFreshUnreadEventIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+    setEvents((prev) => {
+      const next = prev.filter((ev) => ev.id !== id);
+      setUnreadEventsCount(next.filter((ev) => !ev.is_read).length);
+      return next;
+    });
+  }
+
   return (
     <AppLayout
       title="Faculty Dashboard"
@@ -142,8 +213,8 @@ export default function FacultyDashboard() {
                 {eventsLoading && (
                   <span className="spinner-small" />
                 )}
-                {events.length > 0 && (
-                  <span className="notif-badge">{events.length}</span>
+                {unreadEventsCount > 0 && (
+                  <span className="notif-badge">{unreadEventsCount > 9 ? "9+" : unreadEventsCount}</span>
                 )}
               </span>
             )}
@@ -281,17 +352,12 @@ export default function FacultyDashboard() {
       {/* ── EVENTS ── */}
       {activeTab === "events" && (
         <div className="events-panel">
-          <div className="events-panel-header">
-            <h2>Events</h2>
-            {eventsLoading ? (
-              <div className="empty-state"><span className="empty-icon">⏳</span><p>Loading events…</p></div>
-            ) : events.length === 0 ? (
-              <div className="empty-state">
-                <span className="empty-icon">🎉</span>
-                <p>No events found</p>
-              </div>
-            ) : (
-              <span className="event-count-badge">{events.length} events</span>
+          <div className="events-panel-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <h2 style={{ margin: 0 }}>Events</h2>
+            {events.some((ev) => !ev.is_read || freshUnreadEventIds.has(ev.id)) && (
+              <button className="mark-all-read-btn" onClick={handleMarkAllEventsRead}>
+                Mark all read
+              </button>
             )}
           </div>
 
@@ -309,16 +375,41 @@ export default function FacultyDashboard() {
             <div className="events-list">
               {events.map((ev) => {
                 const meta = getEventMeta(ev.event_type);
+                const isDarkUnread = !ev.is_read || freshUnreadEventIds.has(ev.id);
                 return (
-                  <div key={ev.id} className="event-card" style={{ borderLeftColor: meta.color }}>
+                  <div
+                    key={ev.id}
+                    className={`event-card ${isDarkUnread ? "event-unread" : "event-read"}`}
+                    style={{ borderLeftColor: meta.color, cursor: isDarkUnread ? "pointer" : "default" }}
+                    onClick={() => isDarkUnread && handleMarkEventRead(ev.id)}
+                  >
                     <div className="event-header">
                       <div className="event-title-row">
                         <span className="event-icon">{meta.icon}</span>
-                        <h3 className="event-title">{ev.title}</h3>
+                        <h3 className="event-title">
+                          {ev.title}
+                          {isDarkUnread && <span className="cg-notif-new-pill">New</span>}
+                        </h3>
                       </div>
-                      <span className="event-status-badge" data-status={ev.status}>
-                        {ev.status}
-                      </span>
+                      <div className="event-header-actions">
+                        <span className="event-status-badge" data-status={ev.status}>
+                          {ev.status}
+                        </span>
+                        {isDarkUnread && (
+                          <button
+                            className="btn-sm btn-outline"
+                            onClick={(e) => { e.stopPropagation(); handleMarkEventRead(ev.id); }}
+                          >
+                            Read
+                          </button>
+                        )}
+                        <button
+                          className="btn-sm btn-danger"
+                          onClick={(e) => { e.stopPropagation(); handleDeleteEvent(ev.id); }}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </div>
 
                     <p className="event-description">{ev.description}</p>

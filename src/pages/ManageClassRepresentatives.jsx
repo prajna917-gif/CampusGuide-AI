@@ -18,6 +18,7 @@ export default function ManageClassRepresentatives() {
   const [savingId, setSavingId] = useState(null);
   const [search, setSearch] = useState("");
   const [toast, setToast] = useState({ message: "", type: "" });
+  const [activeTab, setActiveTab] = useState("assign"); // "assign" or "messages"
 
   useEffect(() => {
     Promise.all([getClassGroups(), getStudents()])
@@ -60,32 +61,60 @@ export default function ManageClassRepresentatives() {
       {toast.message && <div className={`toast-notification ${toast.type}`}>{toast.type === "success" ? "✓ " : "✕ "}{toast.message}</div>}
       <div className="manage-page">
         <div className="section-toolbar">
+          <div className="tab-navigation">
+            <button
+              className={`tab-button ${activeTab === "assign" ? "active" : ""}`}
+              onClick={() => setActiveTab("assign")}
+              disabled={savingId !== null}
+            >
+              Assign CR
+            </button>
+            <button
+              className={`tab-button ${activeTab === "messages" ? "active" : ""}`}
+              onClick={() => setActiveTab("messages")}
+            >
+              View CR Messages
+            </button>
+          </div>
           <div className="search-box">
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search branch, year or section..." />
           </div>
         </div>
-        {loading ? <div className="loading-state"><div className="spinner" /><p>Loading class groups...</p></div> : visibleGroups.length === 0 ? (
-          <div className="empty-state"><h3>No class groups found</h3><p>Students need year, branch, section and semester values before they can be assigned.</p></div>
-        ) : (
+        {activeTab === "assign" ? (
           <div className="table-card">
-            <div className="table-responsive">
-              <table className="custom-data-table">
-                <thead><tr><th>Class group</th><th>Students</th><th>Class representative</th></tr></thead>
-                <tbody>{visibleGroups.map((group) => {
-                  const options = studentsByGroup[`${group.year}|${String(group.branch).toUpperCase()}|${String(group.section).toUpperCase()}|${group.semester}`] || [];
-                  return <tr key={group.id}>
-                    <td><strong>{formatGroup(group)}</strong><div className="cell-muted">Status: {group.class_status === "has_class" ? "Class scheduled" : "Empty"}</div></td>
-                    <td>{options.length}</td>
-                    <td>
-                      <select value={group.cr_id || ""} disabled={savingId === group.id} onChange={(event) => handleAssign(group, event.target.value)}>
-                        <option value="">No CR assigned</option>
-                        {options.map((student) => <option key={student.id} value={student.id}>{student.name || student.email} {student.usn ? `(${student.usn})` : ""}</option>)}
-                      </select>
-                    </td>
-                  </tr>;
-                })}</tbody>
-              </table>
+            {loading ? (
+              <div className="loading-state"><div className="spinner" /><p>Loading class groups...</p></div>
+            ) : visibleGroups.length === 0 ? (
+              <div className="empty-state"><h3>No class groups found</h3><p>Students need year, branch, section and semester values before they can be assigned.</p></div>
+            ) : (
+              <div className="table-responsive">
+                <table className="custom-data-table">
+                  <thead><tr><th>Class group</th><th>Students</th><th>Class representative</th></tr></thead>
+                  <tbody>{visibleGroups.map((group) => {
+                    const options = studentsByGroup[`${group.year}|${String(group.branch).toUpperCase()}|${String(group.section).toUpperCase()}|${group.semester}`] || [];
+                    return <tr key={group.id}>
+                      <td><strong>{formatGroup(group)}</strong><div className="cell-muted">Status: {group.class_status === "has_class" ? "Class scheduled" : "Empty"}</div></td>
+                      <td>{options.length}</td>
+                      <td>
+                        <select value={group.cr_id || ""} disabled={savingId === group.id} onChange={(event) => handleAssign(group, event.target.value)}>
+                          <option value="">No CR assigned</option>
+                          {options.map((student) => <option key={student.id} value={student.id}>{student.name || student.email} {student.usn ? `(${student.usn})` : ""}</option>)}
+                        </select>
+                      </td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="messages-view">
+            <h3>Class Representative Messages</h3>
+            <p>Messages sent by class representatives will appear here.</p>
+            <div className="empty-state" style={{ padding: "40px 20px" }}>
+              <p>No messages found. CRs can update class status from their dashboard.</p>
             </div>
+            {/* TODO: Implement message fetching from Supabase notifications or chat messages */}
           </div>
         )}
       </div>

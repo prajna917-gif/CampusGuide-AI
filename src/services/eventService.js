@@ -1,5 +1,39 @@
 import { supabase } from "../supabase";
 
+const READ_EVENTS_PREFIX = "campusguide_read_events_";
+const DISMISSED_EVENTS_PREFIX = "campusguide_deleted_events_";
+export const EVENTS_UPDATED_EVENT = "cg-events-updated";
+
+function emitEventsUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(EVENTS_UPDATED_EVENT));
+  }
+}
+
+function userScopeKey(role = null, userId = null) {
+  return String(userId || role || "guest");
+}
+
+function getIdSet(prefix, role = null, userId = null) {
+  try {
+    const raw = localStorage.getItem(`${prefix}${userScopeKey(role, userId)}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveIdSet(prefix, role = null, userId = null, idSet) {
+  try {
+    localStorage.setItem(
+      `${prefix}${userScopeKey(role, userId)}`,
+      JSON.stringify(Array.from(idSet)),
+    );
+  } catch {}
+}
+
 const EVENT_TYPE_META = {
   college_fest: { label: "College Fest", icon: "🎉", color: "#7c3aed" },
   hackathon:   { label: "Hackathon",   icon: "💻", color: "#2563eb" },
@@ -15,7 +49,7 @@ export function getEventMeta(type) {
   return EVENT_TYPE_META[type] || EVENT_TYPE_META.other;
 }
 
-export async function getEvents({ status, upcoming = true, today = false, past = false, role } = {}) {
+export async function getEvents({ status, upcoming = true, today = false, past = false, role, userId } = {}) {
   let query = supabase
     .from("events")
     .select("*")
@@ -39,7 +73,20 @@ export async function getEvents({ status, upcoming = true, today = false, past =
     console.warn("Events fetch error:", error.message);
     return [];
   }
-  return data ?? [];
+
+  const list = data ?? [];
+  if (!role && !userId) {
+    return list;
+  }
+
+  const readSet = getIdSet(READ_EVENTS_PREFIX, role, userId);
+  const dismissedSet = getIdSet(DISMISSED_EVENTS_PREFIX, role, userId);
+  return list
+    .filter((ev) => !dismissedSet.has(String(ev.id)))
+    .map((ev) => ({
+      ...ev,
+      is_read: readSet.has(String(ev.id)),
+    }));
 }
 
 export async function getEventById(id) {
@@ -56,6 +103,29 @@ export async function getEventById(id) {
   return data;
 }
 
+export function markEventRead(eventId, role = null, userId = null) {
+  const readSet = getIdSet(READ_EVENTS_PREFIX, role, userId);
+  readSet.add(String(eventId));
+  saveIdSet(READ_EVENTS_PREFIX, role, userId, readSet);
+  emitEventsUpdated();
+}
+
+export function markAllEventsRead(eventsList = [], role = null, userId = null) {
+  const readSet = getIdSet(READ_EVENTS_PREFIX, role, userId);
+  for (const ev of eventsList) {
+    readSet.add(String(ev.id));
+  }
+  saveIdSet(READ_EVENTS_PREFIX, role, userId, readSet);
+  emitEventsUpdated();
+}
+
+export function dismissEventForUser(eventId, role = null, userId = null) {
+  const dismissedSet = getIdSet(DISMISSED_EVENTS_PREFIX, role, userId);
+  dismissedSet.add(String(eventId));
+  saveIdSet(DISMISSED_EVENTS_PREFIX, role, userId, dismissedSet);
+  emitEventsUpdated();
+}
+
 export async function createEvent(event) {
   const { data, error } = await supabase
     .from("events")
@@ -64,6 +134,7 @@ export async function createEvent(event) {
     .single();
 
   if (error) throw error;
+  emitEventsUpdated();
   return data;
 }
 
@@ -76,6 +147,7 @@ export async function updateEvent(id, updates) {
     .single();
 
   if (error) throw error;
+  emitEventsUpdated();
   return data;
 }
 
@@ -86,6 +158,7 @@ export async function deleteEvent(id) {
     .eq("id", id);
 
   if (error) throw error;
+  emitEventsUpdated();
 }
 
 export function formatEventTime(timeStr) {
