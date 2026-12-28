@@ -242,6 +242,18 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
             onClose={() => setShowQRScanner(false)}
             onScanned={(scanResult) => {
               setShowQRScanner(false);
+              if (scanResult?.kind === "profile") {
+                try {
+                  const url = new URL(scanResult.rawText, window.location.origin);
+                  const scanToken = url.searchParams.get("scan");
+                  if (scanToken) {
+                    navigate(`/profile?scan=${encodeURIComponent(scanToken)}`);
+                    return;
+                  }
+                } catch {}
+                navigate("/profile");
+                return;
+              }
               const locationId =
                 typeof scanResult === "string" ? scanResult : scanResult?.locationId;
               const label = typeof scanResult === "object" ? scanResult?.label : "";

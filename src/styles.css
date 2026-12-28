@@ -10690,3 +10690,114 @@ a { color: var(--cg-blue); text-decoration: none; }
     transform: translateX(0);
   }
 }
+
+
+/* ============================================
+   PROFILE REAL QR & SCANNED ID DETAILS MODAL
+   ============================================ */
+.id-qr-btn {
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.id-qr-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(30, 58, 138, 0.35);
+}
+.id-qr-real-img {
+  display: block;
+  width: 88px;
+  height: 88px;
+  border-radius: 6px;
+  background: #ffffff;
+  image-rendering: pixelated;
+}
+.id-qr-loading {
+  width: 88px;
+  height: 88px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1e3a8a;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-scanned-profile-modal {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  animation: cg-slide-up 0.22s ease;
+}
+.cg-scanned-profile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  background: linear-gradient(135deg, #eef4ff 0%, #ffffff 100%);
+  border-bottom: 1px solid #e2e8f0;
+}
+.cg-scanned-profile-head h3 {
+  margin: 8px 0 4px;
+  font-size: 1.25rem;
+  color: #0f172a;
+}
+.cg-scanned-role-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #1f5fd1;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.cg-scanned-profile-body {
+  padding: 14px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+.cg-scanned-dl {
+  margin: 0;
+}
+.cg-scanned-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.9rem;
+}
+.cg-scanned-row:last-child {
+  border-bottom: 0;
+}
+.cg-scanned-row dt {
+  color: #64748b;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.cg-scanned-row dd {
+  margin: 0;
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+.cg-scanned-profile-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+. c h a t - m s g - c r - l a b e l   {   b a c k g r o u n d :   # 3 b 6 c f 6 ;   c o l o r :   # f f f ;   p a d d i n g :   2 p x   6 p x ;   b o r d e r - r a d i u s :   3 p x ;   f o n t - s i z e :   0 . 6 5 r e m ;   f o n t - w e i g h t :   6 0 0 ;   m a r g i n - r i g h t :   4 p x ;   m i n - w i d t h :   1 6 p x ;   t e x t - a l i g n :   c e n t e r ;   }  
+ 

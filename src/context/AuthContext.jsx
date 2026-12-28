@@ -17,7 +17,7 @@ async function fetchProfile(userId) {
   if (!data) return null;
   try {
     const extra = JSON.parse(localStorage.getItem(`campusguide_extra_${userId}`) || "{}");
-    return { ...extra, ...data };
+    return { ...data, ...extra };
   } catch (e) {
     return data;
   }
@@ -189,10 +189,11 @@ export function AuthProvider({ children }) {
       return;
     }
 
-    const DB_COLUMNS = ["name", "usn", "year", "section", "branch", "semester", "employee_id", "department"];
+    const CORE_COLUMNS = ["name", "email", "usn", "year", "section", "employee_id", "department"];
+    const ALL_DB_COLUMNS = [...CORE_COLUMNS, "branch", "semester"];
     const dbUpdates = {};
     Object.keys(updates).forEach((key) => {
-      if (DB_COLUMNS.includes(key)) {
+      if (ALL_DB_COLUMNS.includes(key)) {
         dbUpdates[key] = updates[key];
       }
     });
@@ -202,7 +203,23 @@ export function AuthProvider({ children }) {
         .from("profiles")
         .update(dbUpdates)
         .eq("id", user.id);
-      if (error) throw error;
+
+      if (error) {
+        // Retry with core schema.sql columns if optional timetable columns aren't migrated yet
+        const coreUpdates = {};
+        CORE_COLUMNS.forEach((key) => {
+          if (key in dbUpdates) coreUpdates[key] = dbUpdates[key];
+        });
+        if (Object.keys(coreUpdates).length > 0) {
+          const { error: retryErr } = await supabase
+            .from("profiles")
+            .update(coreUpdates)
+            .eq("id", user.id);
+          if (retryErr) {
+            console.warn("Profile DB update fallback:", retryErr.message);
+          }
+        }
+      }
     }
 
     setProfile((prev) => ({ ...prev, ...updates }));

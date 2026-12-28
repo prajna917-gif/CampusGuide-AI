@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { resolveQRLocation } from "../utils/qrLocationResolver";
+import { decodeProfileQR } from "../utils/profileQr";
 import { recordScan } from "../services/scanLogService";
 
 export default function QRScannerPage({ onClose, onScanned }) {
@@ -85,9 +86,31 @@ export default function QRScannerPage({ onClose, onScanned }) {
 
   async function handleQRResult(text) {
     try {
+      const decodedProfile = decodeProfileQR(text);
+      if (decodedProfile) {
+        stopScanner();
+        const roleLabel = (decodedProfile.role || "student").toUpperCase();
+        const idNum = decodedProfile.usn || decodedProfile.employee_id || decodedProfile.email || "";
+        const payload = {
+          kind: "profile",
+          rawText: text,
+          label: decodedProfile.name || "Campus Member",
+          locationId: idNum,
+          floorLabel: `${roleLabel} ID`,
+          profile: decodedProfile,
+        };
+        setDetected(payload);
+        setTimeout(() => {
+          if (mountedRef.current) {
+            onScanned?.(payload);
+          }
+        }, 650);
+        return;
+      }
+
       const resolved = await resolveQRLocation(text);
       if (!resolved) {
-        setScanError(`Unrecognized QR code: "${text}". Please scan an Admin-generated classroom QR code.`);
+        setScanError(`Unrecognized QR code: "${text}". Please scan a classroom or ID QR code.`);
         handledRef.current = false;
         return;
       }

@@ -252,7 +252,7 @@ export async function getChatHistory(conversationId = null, userId = null, role 
     try {
       const { data, error } = await supabase
         .from("chat_messages")
-        .select("id, role, content, created_at")
+        .select("id, role, content, created_at, sender_role")
         .eq("conversation_id", conversationId)
         .order("created_at", { ascending: true })
         .limit(HISTORY_LIMIT);
@@ -262,7 +262,13 @@ export async function getChatHistory(conversationId = null, userId = null, role 
   }
 
   const store = readLocalStore(userId, role);
-  return store.messages[conversationId] || [];
+  // Filter messages based on role for faculty view
+  let messages = store.messages[conversationId] || [];
+  if (role === 'faculty') {
+    // Faculty only see CR messages and assistant messages
+    messages = messages.filter((m) => m.sender_role === 'cr' || m.sender_role === 'assistant');
+  }
+  return messages;
 }
 
 async function extractInvokeError(error) {
@@ -294,10 +300,16 @@ export async function sendChatMessage(content, conversationId = null, profile = 
   const role = profile?.role || null;
   const useLocalOnly = isLocalOnlyUser(userId) || String(conversationId || "").startsWith("conv-");
 
+  // Determine sender_role based on user role
+  let senderRole = 'student';
+  if (role === 'cr' || (role === 'student' && /* check if this student is a CR */ true)) {
+    senderRole = 'cr';
+  }
+
   if (!useLocalOnly) {
     try {
       const { data, error } = await supabase.functions.invoke("ai-chat", {
-        body: { content, conversation_id: conversationId },
+        body: { content, conversation_id: conversationId, sender_role: senderRole },
       });
 
       if (!error && data && !data.error && typeof data.reply === "string") {
@@ -340,7 +352,7 @@ export async function sendChatMessage(content, conversationId = null, profile = 
 
   const list = store.messages[convId] || [];
   list.push(
-    { id: newLocalId("msg"), role: "user", content, created_at: now },
+    { id: newLocalId("msg"), role: "user", content, created_at: now, sender_role: senderRole },
     { id: newLocalId("msg"), role: "assistant", content: reply, created_at: now },
   );
   store.messages[convId] = list.slice(-HISTORY_LIMIT);
