@@ -56,10 +56,11 @@ export function AuthProvider({ children }) {
   }, []);
 
   async function signup({ name, email, password, role, extra }) {
+    const redirectUrl = `${window.location.origin}/auth/callback`;
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { name, role, ...extra } },
+      options: { data: { name, role, ...extra }, emailRedirectTo: redirectUrl },
     });
     if (error) throw error;
 
