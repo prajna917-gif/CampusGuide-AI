@@ -207,9 +207,9 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
   border-bottom: 1px solid #e2e8f0;
   padding: 0 32px;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   position: sticky;
   top: 0;
   z-index: 50;
@@ -1151,15 +1151,15 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
     display: inline-flex;
   }
 
-  /* ── Mobile header: single horizontal row with title between hamburger & profile ── */
+  /* ── Mobile header: single vertical column with title between hamburger & profile ── */
   .admin-header {
     height: 62px;
     min-height: 62px;
     padding: 0 14px;
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
     gap: 10px;
   }
 
@@ -2856,11 +2856,13 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
   }
   .map-left-sidebar {
     width: 100%;
-    flex-direction: row;
-    justify-content: space-between;
+    flex-direction: column;
+    justify-content: flex-start;
   }
   .floor-selector-box {
-    flex-direction: row;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
 
@@ -3501,8 +3503,8 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
     justify-content: center;
   }
   .id-card-right {
-    flex-direction: row;
-    justify-content: center;
+    flex-direction: column;
+    align-items: flex-start;
   }
   .id-info-cards-grid {
     grid-template-columns: 1fr;
@@ -7089,7 +7091,7 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
 .chat-page .chat-panel {
   flex: 1;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   height: 100%;
   background: #ffffff;
 }
@@ -7925,11 +7927,11 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
 
   .settings-nav {
     position: static;
-    flex-direction: row;
-    overflow-x: auto;
+    flex-direction: column;
+    overflow-y: visible;
     gap: 6px;
     padding: 8px;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .settings-nav-item {
