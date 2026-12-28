@@ -94,6 +94,7 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
     { label: "Find Classroom", path: "/find-classroom", icon: "pin" },
     { label: "My Timetable", path: role === "faculty" ? "/faculty/timetable" : "/student/timetable", icon: "calendar" },
     { label: "Faculty Directory", path: "/profile", icon: "users" },
+    { role: "faculty", label: "Manage Notification", path: "/faculty/manage-notification", icon: "alert" },
     { label: "Request Classroom Change", path: role === "faculty" ? "/faculty/request-change" : "/notifications", icon: "alert" },
     { label: "Room Shift Alerts", path: "/notifications", icon: "alert" },
     { label: "AI Guide", path: "/chat", icon: "spark" },
@@ -103,6 +104,7 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
   const adminMenu = [
     { label: "Dashboard", path: "/admin", icon: "home" },
     { label: "Manage Classrooms", path: "/admin/classrooms", icon: "map" },
+    { label: "Room Requests", path: "/admin/room-requests", icon: "alert" },
     { label: "Manage Timetable", path: "/admin/timetable", icon: "calendar" },
     { label: "Manage Notifications", path: "/admin/notifications", icon: "alert" },
     { label: "Manage Events", path: "/admin/events", icon: "spark" },
@@ -156,7 +158,7 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
         )}
 
         <nav className="cg-drawer-nav">
-          {(role === "admin" ? adminMenu : menu).map((item) => (
+          {(role === "admin" ? adminMenu : menu).filter((item) => !item.role || item.role === role).map((item) => (
             <Link key={item.label} to={item.path} className={`cg-drawer-item ${isActive(item.path) ? "active" : ""}`}>
               <span className="cg-drawer-icon"><Icon name={item.icon} /></span>
               <span>{item.label}</span>

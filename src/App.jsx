@@ -29,6 +29,8 @@ import ManageUsers from "./pages/ManageUsers";
 import ActivityLog from "./pages/ActivityLog";
 import ManageClassRepresentatives from "./pages/ManageClassRepresentatives";
 import RequestChange from "./pages/RequestChange";
+import ManageRoomRequests from "./pages/ManageRoomRequests";
+import FacultyManageNotification from "./pages/FacultyManageNotification";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
 
@@ -57,9 +59,11 @@ export default function App() {
       <Route path="/faculty" element={<ProtectedRoute allow={["faculty"]}><FacultyDashboard /></ProtectedRoute>} />
       <Route path="/faculty/timetable" element={<ProtectedRoute allow={["faculty"]}><Timetable /></ProtectedRoute>} />
       <Route path="/faculty/request-change" element={<ProtectedRoute allow={["faculty"]}><RequestChange /></ProtectedRoute>} />
+      <Route path="/faculty/manage-notification" element={<ProtectedRoute allow={["faculty"]}><FacultyManageNotification /></ProtectedRoute>} />
 
       <Route path="/admin" element={<ProtectedRoute allow={["admin"]}><AdminDashboard /></ProtectedRoute>} />
       <Route path="/admin/classrooms" element={<ProtectedRoute allow={["admin"]}><ManageClassrooms /></ProtectedRoute>} />
+      <Route path="/admin/room-requests" element={<ProtectedRoute allow={["admin"]}><ManageRoomRequests /></ProtectedRoute>} />
       <Route path="/admin/timetable" element={<ProtectedRoute allow={["admin"]}><ManageTimetable /></ProtectedRoute>} />
        <Route path="/admin/notifications" element={<ProtectedRoute allow={["admin"]}><ManageNotifications /></ProtectedRoute>} />
        <Route path="/admin/events" element={<ProtectedRoute allow={["admin"]}><ManageEvents /></ProtectedRoute>} />

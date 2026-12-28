@@ -1,7 +1,7 @@
 import { useState } from "react";
 import AppLayout from "../components/AppLayout";
 import { submitShiftRequest } from "../services/timetableService";
-import { postNotification } from "../services/notificationService";
+import { addRoomRequest } from "./ManageRoomRequests";
 
 export default function RequestChange() {
   const [selectedClass] = useState({
@@ -25,29 +25,21 @@ export default function RequestChange() {
       reason: reason || "Classroom shift requested by faculty",
     });
 
-    // Notify admin about the room change request
+    // Send request to admin (pending approval) - no student notification yet
     try {
-      await postNotification({
-        title: "Room Change Request",
-        message: `Faculty requested ${selectedClass.subject} move from ${selectedClass.currentRoom} to ${newRoom} (${selectedClass.time}). Reason: ${reason || "N/A"}`,
-        type: "room_change",
-        role: "admin",
-      });
-    } catch {}
-
-    // Notify students about the classroom change
-    try {
-      await postNotification({
-        title: "Classroom Changed",
-        message: `${selectedClass.subject} (${selectedClass.time}) moved from ${selectedClass.currentRoom} to ${newRoom}.`,
-        type: "room_change",
-        role: "student",
+      addRoomRequest({
+        subject: selectedClass.subject,
+        oldRoom: selectedClass.currentRoom,
+        newRoom: newRoom,
+        time: selectedClass.time,
+        reason: reason || "Classroom shift requested by faculty",
+        faculty: "Faculty",
       });
     } catch {}
 
     setIsSubmitted(true);
     setToast({
-      message: `Shift request submitted! Room ${selectedClass.currentRoom} → ${newRoom} for ${selectedClass.subject}.`,
+      message: `Room change request submitted to admin for approval.`,
       type: "success",
     });
   }
@@ -56,7 +48,7 @@ export default function RequestChange() {
     <AppLayout title="Request Classroom Change">
       {toast.message && (
         <div className={`toast-notification ${toast.type}`}>
-          ✓ {toast.message}
+          âœ“ {toast.message}
         </div>
       )}
 
@@ -92,8 +84,8 @@ export default function RequestChange() {
         <form onSubmit={handleSubmit} className="shift-form-card">
           <div className="form-group">
             <label className="field-title">Select New Room <span className="field-sub">(from available rooms)</span></label>
-            <select 
-              value={newRoom} 
+            <select
+              value={newRoom}
               onChange={(e) => setNewRoom(e.target.value)}
               className="styled-room-select"
             >

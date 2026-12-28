@@ -48,7 +48,7 @@ export default function ManageClassRepresentatives() {
     try {
       const updated = await assignClassRepresentative(group.id, studentId);
       setGroups((current) => current.map((item) => item.id === group.id ? updated : item));
-      setToast({ message: studentId ? "Class representative assigned" : "Class representative removed", type: "success" });
+      setToast({ message: studentId ? "Class representative granted permission" : "Class representative permission removed", type: "success" });
     } catch (error) {
       setToast({ message: error.message || "Could not update class representative", type: "error" });
     } finally {
