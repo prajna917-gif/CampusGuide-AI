@@ -81,14 +81,14 @@ create index if not exists idx_class_groups_cr on public.class_groups(cr_id);
 
 insert into public.class_groups (year, branch, section, semester)
 select distinct
-  nullif(regexp_replace(coalesce(p.year, ''), '\\D', '', 'g'), '')::integer,
+  nullif(regexp_replace(coalesce(p.year, ''), '^[^0-9]*|[^0-9]*$', '', 'g'), '')::integer,
   upper(coalesce(nullif(trim(p.branch), ''), public.cg_branch_code(null, p.department))),
   upper(trim(p.section)),
-  nullif(regexp_replace(coalesce(p.semester, ''), '\\D', '', 'g'), '')::integer
+  nullif(regexp_replace(coalesce(p.semester, ''), '^[^0-9]*|[^0-9]*$', '', 'g'), '')::integer
 from public.profiles p
 where p.role = 'student'
-  and nullif(regexp_replace(coalesce(p.year, ''), '\\D', '', 'g'), '') is not null
+  and nullif(regexp_replace(coalesce(p.year, ''), '^[^0-9]*|[^0-9]*$', '', 'g'), '') is not null
   and coalesce(nullif(trim(p.branch), ''), public.cg_branch_code(null, p.department)) is not null
   and nullif(trim(p.section), '') is not null
-  and nullif(regexp_replace(coalesce(p.semester, ''), '\\D', '', 'g'), '') is not null
+  and nullif(regexp_replace(coalesce(p.semester, ''), '^[^0-9]*|[^0-9]*$', '', 'g'), '') is not null
 on conflict (year, branch, section, semester) do nothing;
