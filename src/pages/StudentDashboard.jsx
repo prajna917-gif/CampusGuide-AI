@@ -183,6 +183,7 @@ export default function StudentDashboard() {
   const studentName = profile?.name || "Manya";
   const [activeTab, setActiveTab] = useState("cards");
   const [notifications, setNotifications] = useState([]);
+  const [freshUnreadIds, setFreshUnreadIds] = useState(() => new Set());
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
   const [timetableState, setTimetableState] = useState({
@@ -242,12 +243,18 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     if (activeTab === "notifications" && unreadCount > 0) {
+      const newlySeen = new Set(notifications.filter((n) => !n.is_read).map((n) => n.id));
+      if (newlySeen.size > 0) {
+        setFreshUnreadIds((prev) => new Set([...prev, ...newlySeen]));
+      }
       markAllAsRead(profile?.role, profile?.id).then(() => {
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
         setUnreadCount(0);
       });
+    } else if (activeTab !== "notifications" && freshUnreadIds.size > 0) {
+      setFreshUnreadIds(new Set());
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     }
-  }, [activeTab, unreadCount, profile?.role, profile?.id]);
+  }, [activeTab, unreadCount, notifications, freshUnreadIds.size, profile?.role, profile?.id]);
 
   useEffect(() => {
     loadEvents();
@@ -287,6 +294,11 @@ export default function StudentDashboard() {
 
   async function handleMarkRead(id) {
     await markAsRead(id, profile?.role, profile?.id);
+    setFreshUnreadIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     setNotifications((prev) => {
       const next = prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
       setUnreadCount(next.filter((n) => !n.is_read).length);
@@ -296,12 +308,18 @@ export default function StudentDashboard() {
 
   async function handleMarkAllRead() {
     await markAllAsRead(profile?.role, profile?.id);
+    setFreshUnreadIds(new Set());
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnreadCount(0);
   }
 
   async function handleDeleteNotification(id) {
     await deleteNotification(id, profile?.role, profile?.id);
+    setFreshUnreadIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     setNotifications((prev) => {
       const next = prev.filter((n) => n.id !== id);
       setUnreadCount(next.filter((n) => !n.is_read).length);
@@ -447,26 +465,28 @@ export default function StudentDashboard() {
             </div>
           ) : (
             <div className="notification-list">
-              {notifications.map((notif) => (
+              {notifications.map((notif) => {
+                const isDarkUnread = !notif.is_read || freshUnreadIds.has(notif.id);
+                return (
                 <div
                   key={notif.id}
-                  className={`notification-item cg-notif-row ${notif.is_read ? "notif-read read" : "notif-unread"}`}
-                  onClick={() => !notif.is_read && handleMarkRead(notif.id)}
-                  style={{ cursor: notif.is_read ? "default" : "pointer" }}
+                  className={`notification-item cg-notif-row ${isDarkUnread ? "notif-unread unread" : "notif-read read"}`}
+                  onClick={() => isDarkUnread && handleMarkRead(notif.id)}
+                  style={{ cursor: isDarkUnread ? "pointer" : "default" }}
                 >
                   <div className={`notification-icon cg-notif-iconbox notif-${notif.type}`}>
                     {NOTIF_ICON[notif.type] ?? "ℹ️"}
                   </div>
                   <div className="notification-content cg-notif-body">
-                    <div className="notification-title" style={{ fontWeight: 600, marginBottom: "2px" }}>
+                    <div className="notification-title">
                       {notif.title}
-                      {!notif.is_read && <span className="unread-dot" style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#0A66E0", display: "inline-block", marginLeft: "6px" }} />}
+                      {isDarkUnread && <span className="cg-notif-new-pill">New</span>}
                     </div>
-                    <div className="notification-message" style={{ color: "#475569", fontSize: "0.9rem" }}>{notif.message}</div>
+                    <div className="notification-message">{notif.message}</div>
                   </div>
-                  <div className="notification-time cg-notif-time" style={{ color: "#6B7280", fontSize: "0.8rem" }}>{timeAgo(notif.created_at)}</div>
+                  <div className="notification-time cg-notif-time">{timeAgo(notif.created_at)}</div>
                   <div className="notification-actions cg-notif-actions">
-                    {!notif.is_read && (
+                    {isDarkUnread && (
                       <button
                         className="btn-sm btn-outline cg-btn"
                         onClick={(e) => { e.stopPropagation(); handleMarkRead(notif.id); }}
@@ -482,7 +502,8 @@ export default function StudentDashboard() {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

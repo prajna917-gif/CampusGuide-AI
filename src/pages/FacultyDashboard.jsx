@@ -19,6 +19,7 @@ export default function FacultyDashboard() {
   const facultyName = profile?.name || "Dr. Sneha";
   const [activeTab, setActiveTab] = useState("cards"); // "cards" | "notifications" | "events"
   const [notifications, setNotifications] = useState([]);
+  const [freshUnreadIds, setFreshUnreadIds] = useState(() => new Set());
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifLoading, setNotifLoading] = useState(false);
   const [events, setEvents] = useState([]);
@@ -57,12 +58,18 @@ export default function FacultyDashboard() {
 
   useEffect(() => {
     if (activeTab === "notifications" && unreadCount > 0) {
+      const newlySeen = new Set(notifications.filter((n) => !n.is_read).map((n) => n.id));
+      if (newlySeen.size > 0) {
+        setFreshUnreadIds((prev) => new Set([...prev, ...newlySeen]));
+      }
       markAllAsRead(profile?.role, profile?.id).then(() => {
-        setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
         setUnreadCount(0);
       });
+    } else if (activeTab !== "notifications" && freshUnreadIds.size > 0) {
+      setFreshUnreadIds(new Set());
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     }
-  }, [activeTab, unreadCount, profile?.role, profile?.id]);
+  }, [activeTab, unreadCount, notifications, freshUnreadIds.size, profile?.role, profile?.id]);
 
   useEffect(() => {
     loadEvents();
@@ -70,6 +77,11 @@ export default function FacultyDashboard() {
 
   async function handleMarkRead(id) {
     await markAsRead(id, profile?.role, profile?.id);
+    setFreshUnreadIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     setNotifications((prev) => {
       const next = prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
       setUnreadCount(next.filter((n) => !n.is_read).length);
@@ -79,12 +91,18 @@ export default function FacultyDashboard() {
 
   async function handleMarkAllRead() {
     await markAllAsRead(profile?.role, profile?.id);
+    setFreshUnreadIds(new Set());
     setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnreadCount(0);
   }
 
   async function handleDeleteNotification(id) {
     await deleteNotification(id, profile?.role, profile?.id);
+    setFreshUnreadIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     setNotifications((prev) => {
       const next = prev.filter((n) => n.id !== id);
       setUnreadCount(next.filter((n) => !n.is_read).length);
@@ -216,12 +234,14 @@ export default function FacultyDashboard() {
             </div>
           ) : (
             <div className="notification-list">
-              {notifications.map((notif) => (
+              {notifications.map((notif) => {
+                const isDarkUnread = !notif.is_read || freshUnreadIds.has(notif.id);
+                return (
                 <div
                   key={notif.id}
-                  className={`notification-item${notif.is_read ? " notif-read" : " notif-unread"}`}
-                  onClick={() => !notif.is_read && handleMarkRead(notif.id)}
-                  style={{ cursor: notif.is_read ? "default" : "pointer" }}
+                  className={`notification-item cg-notif-row ${isDarkUnread ? "notif-unread unread" : "notif-read read"}`}
+                  onClick={() => isDarkUnread && handleMarkRead(notif.id)}
+                  style={{ cursor: isDarkUnread ? "pointer" : "default" }}
                 >
                   <div className={`notification-icon notif-${notif.type}`}>
                     {NOTIF_ICON[notif.type] ?? "ℹ️"}
@@ -229,13 +249,13 @@ export default function FacultyDashboard() {
                   <div className="notification-content">
                     <div className="notification-title">
                       {notif.title}
-                      {!notif.is_read && <span className="unread-dot" />}
+                      {isDarkUnread && <span className="cg-notif-new-pill">New</span>}
                     </div>
                     <div className="notification-message">{notif.message}</div>
                   </div>
                   <div className="notification-time">{timeAgo(notif.created_at)}</div>
                   <div className="notification-actions">
-                    {!notif.is_read && (
+                    {isDarkUnread && (
                       <button
                         className="btn-sm btn-outline"
                         onClick={(e) => { e.stopPropagation(); handleMarkRead(notif.id); }}
@@ -251,7 +271,8 @@ export default function FacultyDashboard() {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
