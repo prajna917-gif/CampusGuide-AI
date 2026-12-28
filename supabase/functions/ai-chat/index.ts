@@ -4,16 +4,6 @@
 // free provider (Groq, OpenRouter, etc.) or OpenAI itself. The key lives in
 // a Supabase secret (never in the browser), and every request is tied to
 // the logged-in user via their JWT.
-//
-// Deploy:   supabase functions deploy ai-chat
-// Secrets:  supabase secrets set OPENAI_API_KEY=...
-// Optional: supabase secrets set OPENAI_MODEL=gpt-4o-mini
-//           supabase secrets set OPENAI_BASE_URL=https://api.openai.com/v1
-//
-// Free Groq example:
-//   supabase secrets set OPENAI_API_KEY=gsk_...
-//   supabase secrets set OPENAI_BASE_URL=https://api.groq.com/openai/v1
-//   supabase secrets set OPENAI_MODEL=openai/gpt-oss-120b
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -24,14 +14,14 @@ const corsHeaders = {
 };
 
 const SYSTEM_PROMPT = `You are the CampusGuide AI assistant for a college campus.
-Help students, faculty and staff with:
-- Campus navigation and finding classrooms, labs and offices
+Help students, faculty and administrators with:
+- Campus navigation and finding classrooms, labs, HOD cabins and offices
 - Understanding timetables, periods and class schedules
-- General campus questions (buildings, floors, facilities)
+- General campus questions (buildings, floors, events, facilities, QR navigation)
 
 Be concise, friendly and accurate. If a question needs specific live data
 (a particular room, period or faculty) that you do not have, say so plainly
-and point the user to the Timetable or Find Classroom features instead of
+and point the user to the Timetable, Events, or Find Classroom features instead of
 guessing. Never invent room numbers, times or faculty names.`;
 
 function jsonResponse(body: unknown, status: number, headers: HeadersInit) {
@@ -42,7 +32,6 @@ function jsonResponse(body: unknown, status: number, headers: HeadersInit) {
 }
 
 Deno.serve(async (req) => {
-  // CORS preflight from the browser.
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -52,24 +41,25 @@ Deno.serve(async (req) => {
   }
 
   const authHeader = req.headers.get("Authorization") ?? "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
 
-  // Acts as the caller for auth + RLS-protected reads (their own profile).
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL") ?? "",
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    { global: { headers: { Authorization: authHeader } } },
-  );
+  if (!token) {
+    return jsonResponse({ error: "Unauthorized: Missing authentication token." }, 401, corsHeaders);
+  }
 
-  // Full-access client for writing the conversation server-side.
   const supabaseAdmin = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
   );
 
-  const { data: authData, error: authError } =
-    await supabase.auth.getUser();
-  if (authError || !authData.user) {
-    return jsonResponse({ error: "Unauthorized" }, 401, corsHeaders);
+  // Verify the caller's JWT token explicitly
+  const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token);
+  if (authError || !authData?.user) {
+    return jsonResponse(
+      { error: `Unauthorized: ${authError?.message || "Invalid session"}` },
+      401,
+      corsHeaders,
+    );
   }
   const user = authData.user;
 
@@ -90,68 +80,84 @@ Deno.serve(async (req) => {
 
   // Resolve or create a conversation for this message.
   let conversationId = body.conversation_id ?? null;
+  let shouldUpdateTitle = false;
   if (conversationId) {
     const { data: conv, error: convErr } = await supabaseAdmin
       .from("conversations")
-      .select("id")
+      .select("id, title")
       .eq("id", conversationId)
       .eq("user_id", user.id)
       .maybeSingle();
     if (convErr || !conv) {
       conversationId = null;
+    } else if (!conv.title || conv.title === "New chat") {
+      shouldUpdateTitle = true;
     }
   }
+
+  const derivedTitle = content.slice(0, 60) + (content.length > 60 ? "…" : "");
 
   if (!conversationId) {
     const { data: newConv, error: newErr } = await supabaseAdmin
       .from("conversations")
-      .insert({ user_id: user.id, title: "New chat" })
+      .insert({ user_id: user.id, title: derivedTitle })
       .select("id")
       .single();
-    if (newErr) {
-      return jsonResponse({ error: "Could not create conversation." }, 500, corsHeaders);
+    if (!newErr && newConv) {
+      conversationId = newConv.id;
     }
-    conversationId = newConv.id;
   }
 
-  // The caller's own class context, so answers can be relevant to their
-  // year / branch / section / semester. Read through RLS as the user.
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("name, role, year, branch, section, semester, department")
-    .eq("id", user.id)
-    .maybeSingle();
+  let profile: Record<string, unknown> | null = null;
+  try {
+    const { data } = await supabaseAdmin
+      .from("profiles")
+      .select("name, role, year, branch, section, semester, department")
+      .eq("id", user.id)
+      .maybeSingle();
+    profile = data;
+  } catch {
+    // non-fatal
+  }
 
   const contextParts: string[] = [];
   if (profile) {
+    if (profile.name) contextParts.push(`name: ${profile.name}`);
     if (profile.role) contextParts.push(`role: ${profile.role}`);
     if (profile.year) contextParts.push(`year: ${profile.year}`);
     if (profile.branch) contextParts.push(`branch: ${profile.branch}`);
     if (profile.section) contextParts.push(`section: ${profile.section}`);
     if (profile.semester) contextParts.push(`semester: ${profile.semester}`);
+    if (profile.department) contextParts.push(`department: ${profile.department}`);
   }
   const context = contextParts.length
     ? `\n\nThe user's profile — ${contextParts.join(", ")}.`
     : "";
 
-  // Recent conversation history scoped to this conversation.
-  const { data: history } = await supabaseAdmin
-    .from("chat_messages")
-    .select("role, content")
-    .eq("user_id", user.id)
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true })
-    .limit(20);
+  let history: { role: string; content: string }[] = [];
+  if (conversationId) {
+    try {
+      const { data } = await supabaseAdmin
+        .from("chat_messages")
+        .select("role, content")
+        .eq("user_id", user.id)
+        .eq("conversation_id", conversationId)
+        .order("created_at", { ascending: true })
+        .limit(20);
+      if (data) history = data;
+    } catch {
+      // non-fatal
+    }
+  }
 
   const messages = [
     { role: "system", content: SYSTEM_PROMPT + context },
-    ...(history ?? []).map((m) => ({ role: m.role, content: m.content })),
+    ...history.map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content },
   ];
 
   const openaiKey = Deno.env.get("OPENAI_API_KEY");
   if (!openaiKey) {
-    console.error("OPENAI_API_KEY is not set on the Edge Function.");
     return jsonResponse(
       { error: "The AI assistant is not configured on the server yet." },
       503,
@@ -160,7 +166,7 @@ Deno.serve(async (req) => {
   }
 
   const baseUrl = (Deno.env.get("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const model = Deno.env.get("OPENAI_MODEL") || "gpt-4o-mini";
+  const model = Deno.env.get("OPENAI_MODEL") || (baseUrl.includes("groq") ? "llama-3.3-70b-versatile" : "gpt-4o-mini");
 
   const aiRes = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -180,7 +186,7 @@ Deno.serve(async (req) => {
     const detail = await aiRes.text();
     console.error("AI provider error", aiRes.status, detail);
     return jsonResponse(
-      { error: "The AI service returned an error. Please try again." },
+      { error: `AI provider error (${aiRes.status}): ${detail.slice(0, 140)}` },
       502,
       corsHeaders,
     );
@@ -192,18 +198,22 @@ Deno.serve(async (req) => {
       ? aiData.choices[0].message.content.trim()
       : "Sorry, I could not get a response right now.";
 
-  // Persist the exchange with conversation_id. Done server-side so the
-  // assistant message is attributed correctly and cannot be forged.
-  await supabaseAdmin.from("chat_messages").insert([
-    { user_id: user.id, conversation_id, role: "user", content },
-    { user_id: user.id, conversation_id, role: "assistant", content: reply },
-  ]);
-
-  // Update conversation timestamp so it sorts to the top of the list.
-  await supabaseAdmin
-    .from("conversations")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", conversationId);
+  if (conversationId) {
+    try {
+      await supabaseAdmin.from("chat_messages").insert([
+        { user_id: user.id, conversation_id: conversationId, role: "user", content },
+        { user_id: user.id, conversation_id: conversationId, role: "assistant", content: reply },
+      ]);
+      const convUpdate: Record<string, string> = { updated_at: new Date().toISOString() };
+      if (shouldUpdateTitle) convUpdate.title = derivedTitle;
+      await supabaseAdmin
+        .from("conversations")
+        .update(convUpdate)
+        .eq("id", conversationId);
+    } catch {
+      // non-fatal
+    }
+  }
 
   return jsonResponse({ reply, conversation_id: conversationId }, 200, corsHeaders);
 });

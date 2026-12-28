@@ -114,6 +114,7 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
     { label: "User Management", path: "/admin/users", icon: "users" },
     { label: "Class Representatives", path: "/admin/class-representatives", icon: "users" },
     { label: "Activity Log", path: "/admin/activity", icon: "clock" },
+    { label: "AI Guide", path: "/chat", icon: "spark" },
     { label: "Settings", path: "/settings", icon: "settings" },
   ];
 

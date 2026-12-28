@@ -78,6 +78,7 @@ export default function App() {
       <Route path="/profile" element={<ProtectedRoute allow={["student","faculty","admin"]}><Profile /></ProtectedRoute>} />
       <Route path="/settings" element={<ProtectedRoute allow={["student","faculty","admin"]}><Settings /></ProtectedRoute>} />
       <Route path="/chat" element={<ProtectedRoute allow={["student","faculty","admin"]}><AIChat /></ProtectedRoute>} />
+      <Route path="/chat/:convId" element={<ProtectedRoute allow={["student","faculty","admin"]}><AIChat /></ProtectedRoute>} />
       <Route path="/saved" element={<ProtectedRoute allow={["student","faculty","admin"]}><Profile /></ProtectedRoute>} />
 
       <Route path="*" element={<Navigate to="/login" replace />} />
