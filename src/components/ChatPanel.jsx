@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
   clearChatHistory,
@@ -13,10 +14,11 @@ import {
 let msgSeq = 0;
 const nextId = () => `m-${Date.now()}-${msgSeq++}`;
 
-export default function ChatPanel({ compact = false, showEmptyHint = false }) {
+export default function ChatPanel({ compact = false, showEmptyHint = false, conversationId }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [conversations, setConversations] = useState([]);
-  const [currentConvId, setCurrentConvId] = useState(null);
+  const [currentConvId, setCurrentConvId] = useState(() => conversationId || null);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
@@ -36,6 +38,7 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
         const data = await getConversations();
         if (cancelled) return;
         setConversations(data);
+        // Set current conversation from URL param or first available
         setCurrentConvId((prev) => prev || (data.length > 0 ? data[0].id : null));
       } catch (err) {
         console.warn("Conversations unavailable:", err.message);
@@ -80,6 +83,8 @@ export default function ChatPanel({ compact = false, showEmptyHint = false }) {
       const conv = await createConversation("New chat");
       setCreating(false);
       setConversations((prev) => [conv, ...prev]);
+      // Navigate to a new chat page with the new conversation
+      navigate("/chat?" + conv.id);
       setCurrentConvId(conv.id);
       setMessages([]);
       setError("");
