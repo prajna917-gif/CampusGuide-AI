@@ -254,7 +254,8 @@ export default function FindClassroom() {
     setShowScanner(true);
     scannerActiveRef.current = true;
     try {
-      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      const zxing = await import("@zxing/browser");
+      const BrowserQRCodeReader = zxing.BrowserQRCodeReader || zxing.default?.BrowserQRCodeReader;
       if (!scannerActiveRef.current || !videoRef.current) return;
       const reader = new BrowserQRCodeReader();
       const controls = await reader.decodeFromConstraints(
@@ -297,7 +298,8 @@ export default function FindClassroom() {
     setScanError("");
     const objectUrl = URL.createObjectURL(file);
     try {
-      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      const zxing = await import("@zxing/browser");
+      const BrowserQRCodeReader = zxing.BrowserQRCodeReader || zxing.default?.BrowserQRCodeReader;
       const reader = new BrowserQRCodeReader();
       const result = await reader.decodeFromImageUrl(objectUrl);
       await handleQRResult(result.getText());

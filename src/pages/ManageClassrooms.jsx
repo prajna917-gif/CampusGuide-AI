@@ -47,10 +47,11 @@ export default function ManageClassrooms() {
         : String(room.room_number);
       const qr = await generateQRForLocation(nodeId, label, { sizeKey: "door_sticker" });
       if (qr?.dataUrl) {
-        next[room.id ?? nodeId] = { ...qr, floor: room.floor, type: room.type };
+        const key = room.id ?? nodeId;
+        next[key] = { ...qr, floor: room.floor, type: room.type };
+        setQrMap((prev) => ({ ...prev, [key]: next[key] }));
       }
     }
-    setQrMap(next);
   }
 
   async function loadClassrooms() {

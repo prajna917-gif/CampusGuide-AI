@@ -43,7 +43,11 @@ export async function generateQRForLocation(locationId, label, options = {}) {
   const pixelWidth = mmToPixels(widthMm);
 
   try {
-    const QRCode = (await import("qrcode")).default;
+    const mod = await import("qrcode");
+    const QRCode = typeof mod?.toDataURL === "function" ? mod : mod?.default;
+    if (!QRCode || typeof QRCode.toDataURL !== "function") {
+      throw new Error("QRCode library failed to load");
+    }
 
     const shared = {
       // `scale` is ignored by the library, but width in px is honoured and is

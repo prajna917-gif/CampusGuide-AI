@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resolveQRLocation } from "../utils/qrLocationResolver";
 import { recordScan } from "../services/scanLogService";
 
@@ -25,7 +25,8 @@ export default function QRScannerPage({ onClose, onScanned }) {
     setCameraError("");
     setScanError("");
     try {
-      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      const zxing = await import("@zxing/browser");
+      const BrowserQRCodeReader = zxing.BrowserQRCodeReader || zxing.default?.BrowserQRCodeReader;
       if (!mountedRef.current || !videoRef.current) return;
       const reader = new BrowserQRCodeReader();
       const controls = await reader.decodeFromConstraints(
@@ -68,7 +69,8 @@ export default function QRScannerPage({ onClose, onScanned }) {
     setScanError("");
     const objectUrl = URL.createObjectURL(file);
     try {
-      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      const zxing = await import("@zxing/browser");
+      const BrowserQRCodeReader = zxing.BrowserQRCodeReader || zxing.default?.BrowserQRCodeReader;
       const reader = new BrowserQRCodeReader();
       const result = await reader.decodeFromImageUrl(objectUrl);
       await handleQRResult(result.getText());
