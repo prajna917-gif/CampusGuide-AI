@@ -1,6 +1,7 @@
 import { useState } from "react";
 import AppLayout from "../components/AppLayout";
 import { submitShiftRequest } from "../services/timetableService";
+import { postNotification } from "../services/notificationService";
 
 export default function RequestChange() {
   const [selectedClass] = useState({
@@ -14,7 +15,7 @@ export default function RequestChange() {
   const [toast, setToast] = useState({ message: "", type: "" });
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     submitShiftRequest({
       subject: selectedClass.subject,
@@ -23,6 +24,26 @@ export default function RequestChange() {
       time: selectedClass.time,
       reason: reason || "Classroom shift requested by faculty",
     });
+
+    // Notify admin about the room change request
+    try {
+      await postNotification({
+        title: "Room Change Request",
+        message: `Faculty requested ${selectedClass.subject} move from ${selectedClass.currentRoom} to ${newRoom} (${selectedClass.time}). Reason: ${reason || "N/A"}`,
+        type: "room_change",
+        role: "admin",
+      });
+    } catch {}
+
+    // Notify students about the classroom change
+    try {
+      await postNotification({
+        title: "Classroom Changed",
+        message: `${selectedClass.subject} (${selectedClass.time}) moved from ${selectedClass.currentRoom} to ${newRoom}.`,
+        type: "room_change",
+        role: "student",
+      });
+    } catch {}
 
     setIsSubmitted(true);
     setToast({
