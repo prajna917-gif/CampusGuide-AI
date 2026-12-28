@@ -5542,11 +5542,7 @@ ul { margin: 0; padding-left: 20px; line-height: 1.8; }
 }
 
 .scanner-frame {
-  width: 200px;
-  height: 200px;
-  border: 2px dashed #cbd5e1;
-  border-radius: 12px;
-  margin: 0 auto 12px;
+  display: none;
 }
 
 .loading-state {
@@ -8759,7 +8755,7 @@ a { color: var(--cg-blue); text-decoration: none; }
 .cg-qr-close:hover { background: #E2E8F0; color: var(--cg-text); }
 .cg-qr-body { padding: 0 20px 20px; }
 .cg-qr-scanner-wrapper { position: relative; border-radius: 16px; overflow: hidden; background: #000; }
-.cg-qr-video { width: 100%; aspect-ratio: 1; display: block; background: #000; }
+.cg-qr-video { width: 100%; aspect-ratio: 1; display: block; background: #000; object-fit: cover; }
 
 /* Viewfinder overlay */
 .cg-qr-viewfinder {
@@ -8779,35 +8775,6 @@ a { color: var(--cg-blue); text-decoration: none; }
 .cg-qr-corner-tr { top: 18px; right: 18px; border-left: none; border-bottom: none; }
 .cg-qr-corner-bl { bottom: 18px; left: 18px; border-right: none; border-top: none; }
 .cg-qr-corner-br { bottom: 18px; right: 18px; border-left: none; border-top: none; }
-
-/* QR pattern hint in center */
-.cg-qr-pattern-hint {
-  position: relative;
-  width: 72px; height: 72px;
-  pointer-events: none;
-}
-.cg-qr-finder {
-  position: absolute;
-  width: 18px; height: 18px;
-  border: 2.5px solid rgba(10,102,224,0.9);
-  border-radius: 3px;
-  background: rgba(255,255,255,0.15);
-}
-.cg-qr-finder-tl { top: 0; left: 0; }
-.cg-qr-finder-tr { top: 0; right: 0; }
-.cg-qr-finder-bl { bottom: 0; left: 0; }
-.cg-qr-center-dot {
-  position: absolute;
-  top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  width: 10px; height: 10px;
-  background: var(--cg-blue);
-  border-radius: 2px;
-  opacity: 0.9;
-}
-
-/* Darkened areas outside viewfinder (simulated via box-shadow on corners) */
-.cg-qr-corner-tl::after { content: ""; position: absolute; top: -9999px; left: -9999px; width: 9999px; height: 9999px; background: rgba(0,0,0,0.5); pointer-events: none; }
 
 .cg-qr-hint { margin: 14px 0 0; text-align: center; font-size: 0.85rem; color: #64748b; font-weight: 500; }
 .cg-qr-error { text-align: center; padding: 24px; }

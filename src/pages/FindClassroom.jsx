@@ -698,8 +698,15 @@ export default function FindClassroom() {
                   </div>
                 ) : (
                   <>
-                    <video ref={videoRef} className="qr-video" playsInline muted />
-                    <div className="scanner-frame" />
+                    <div className="cg-qr-scanner-wrapper">
+                      <video ref={videoRef} className="cg-qr-video" playsInline muted />
+                      <div className="cg-qr-viewfinder">
+                        <div className="cg-qr-corner cg-qr-corner-tl"></div>
+                        <div className="cg-qr-corner cg-qr-corner-tr"></div>
+                        <div className="cg-qr-corner cg-qr-corner-bl"></div>
+                        <div className="cg-qr-corner cg-qr-corner-br"></div>
+                      </div>
+                    </div>
                     <p style={{ textAlign: "center", fontSize: "0.8rem", color: "#64748b", marginTop: "8px" }}>
                       Point camera at a location QR code
                     </p>

@@ -141,12 +141,6 @@ export default function QRScannerPage({ onClose, onScanned }) {
                       <div className="cg-qr-corner cg-qr-corner-tr"></div>
                       <div className="cg-qr-corner cg-qr-corner-bl"></div>
                       <div className="cg-qr-corner cg-qr-corner-br"></div>
-                      <div className="cg-qr-pattern-hint">
-                        <div className="cg-qr-finder cg-qr-finder-tl"></div>
-                        <div className="cg-qr-finder cg-qr-finder-tr"></div>
-                        <div className="cg-qr-finder cg-qr-finder-bl"></div>
-                        <div className="cg-qr-center-dot"></div>
-                      </div>
                     </div>
                   </div>
                   <p className="cg-qr-hint">Point camera at the room&apos;s QR sticker to set your starting location</p>
