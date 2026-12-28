@@ -1,8 +1,8 @@
-﻿import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import InstallPwaPrompt from "./InstallPwaPrompt";
-import { getUnreadCount } from "../services/notificationService";
+import { getUnreadCount, NOTIF_UPDATED_EVENT } from "../services/notificationService";
 import QRScannerPage from "../pages/QRScanner";
 
 const Icon = ({ name, size = 22 }) => {
@@ -74,9 +74,18 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
   useEffect(() => { setViewAs(role); }, [role]);
   useEffect(() => {
     let cancelled = false;
-    getUnreadCount().then((c) => { if (!cancelled) setUnread(c || 0); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [location.pathname]);
+    const refreshUnread = () => {
+      getUnreadCount(role, profile?.id)
+        .then((c) => { if (!cancelled) setUnread(c || 0); })
+        .catch(() => {});
+    };
+    refreshUnread();
+    window.addEventListener(NOTIF_UPDATED_EVENT, refreshUnread);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(NOTIF_UPDATED_EVENT, refreshUnread);
+    };
+  }, [location.pathname, role, profile?.id]);
   useEffect(() => { setDrawerOpen(false); }, [location.pathname]);
 
   const menu = [
