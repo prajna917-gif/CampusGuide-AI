@@ -225,12 +225,23 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
         )}
 
         {showQRScanner && (
-          <QRScannerPage onClose={() => setShowQRScanner(false)} onScanned={(locationId) => {
-            setShowQRScanner(false);
-            if (locationId) {
-              navigate(`/find-classroom?dest=${locationId}`);
-            }
-          }} />
+          <QRScannerPage
+            onClose={() => setShowQRScanner(false)}
+            onScanned={(scanResult) => {
+              setShowQRScanner(false);
+              const locationId =
+                typeof scanResult === "string" ? scanResult : scanResult?.locationId;
+              const label = typeof scanResult === "object" ? scanResult?.label : "";
+              if (locationId) {
+                const params = new URLSearchParams({
+                  from: locationId,
+                  scanned: "1",
+                });
+                if (label) params.set("room", label);
+                navigate(`/find-classroom?${params.toString()}`);
+              }
+            }}
+          />
         )}
       </div>
     </div>

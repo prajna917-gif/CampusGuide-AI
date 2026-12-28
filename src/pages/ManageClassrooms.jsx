@@ -6,10 +6,12 @@ import {
   updateClassroom,
   deleteClassroom
 } from "../services/classroomService";
-import { generateQRForLocation } from "../utils/qrGenerator";
+import { generateQRForLocation, openPrintSheet } from "../utils/qrGenerator";
+import { makeRoomQrId } from "../utils/qrLocationResolver";
 
 export default function ManageClassrooms() {
   const [classrooms, setClassrooms] = useState([]);
+  const [qrMap, setQrMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [floorFilter, setFloorFilter] = useState("all");
@@ -28,18 +30,35 @@ export default function ManageClassrooms() {
 
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState({ message: "", type: "" });
-  const [qrModal, setQrModal] = useState(null); // { dataUrl, roomNumber, label }
+  const [qrModal, setQrModal] = useState(null); // { dataUrl, roomNumber, label, nodeId, floor, type, url }
   const [qrLoading, setQrLoading] = useState(false);
 
   useEffect(() => {
     loadClassrooms();
   }, []);
 
+  async function allocateRoomQRs(list) {
+    const next = {};
+    for (const room of list) {
+      const nodeId = makeRoomQrId(room.room_number);
+      if (!nodeId) continue;
+      const label = /^\d+$/.test(String(room.room_number).trim())
+        ? `Room ${room.room_number}`
+        : String(room.room_number);
+      const qr = await generateQRForLocation(nodeId, label, { sizeKey: "door_sticker" });
+      if (qr?.dataUrl) {
+        next[room.id ?? nodeId] = { ...qr, floor: room.floor, type: room.type };
+      }
+    }
+    setQrMap(next);
+  }
+
   async function loadClassrooms() {
     setLoading(true);
     const data = await getClassrooms();
     setClassrooms(data);
     setLoading(false);
+    allocateRoomQRs(data);
   }
 
   function showToast(message, type = "success") {
@@ -117,17 +136,94 @@ export default function ManageClassrooms() {
   }
 
   async function handleShowQR(room) {
+    const key = room.id ?? makeRoomQrId(room.room_number);
+    const cached = qrMap[key];
+    const nodeId = makeRoomQrId(room.room_number);
+    const label = /^\d+$/.test(String(room.room_number).trim())
+      ? `Room ${room.room_number}`
+      : String(room.room_number);
+
+    if (cached?.dataUrl) {
+      setQrModal({
+        dataUrl: cached.dataUrl,
+        roomNumber: room.room_number,
+        nodeId,
+        label,
+        floor: room.floor,
+        type: room.type,
+        url: cached.url,
+      });
+      return;
+    }
+
     setQrLoading(true);
     try {
-      const nodeId = `r_${room.room_number}`;
-      const qr = await generateQRForLocation(nodeId, `Room ${room.room_number}`, { sizeKey: "door_sticker" });
+      const qr = await generateQRForLocation(nodeId, label, { sizeKey: "door_sticker" });
       if (qr?.dataUrl) {
-        setQrModal({ dataUrl: qr.dataUrl, roomNumber: room.room_number, label: `Room ${room.room_number}`, url: qr.url });
+        const entry = { ...qr, floor: room.floor, type: room.type };
+        setQrMap((prev) => ({ ...prev, [key]: entry }));
+        setQrModal({
+          dataUrl: qr.dataUrl,
+          roomNumber: room.room_number,
+          nodeId,
+          label,
+          floor: room.floor,
+          type: room.type,
+          url: qr.url,
+        });
       } else {
         showToast("Could not generate QR code", "error");
       }
     } catch (err) {
       showToast("QR generation failed", "error");
+    } finally {
+      setQrLoading(false);
+    }
+  }
+
+  function handlePrintSingleQR() {
+    if (!qrModal?.dataUrl) return;
+    const opened = openPrintSheet(
+      [
+        {
+          dataUrl: qrModal.dataUrl,
+          label: qrModal.label,
+          locationId: qrModal.nodeId,
+          floor: qrModal.floor,
+        },
+      ],
+      { sizeKey: "door_sticker", title: `CampusGuide — ${qrModal.label} QR Code` },
+    );
+    if (!opened) showToast("Pop-up blocked. Allow pop-ups to print.", "error");
+  }
+
+  async function handlePrintAllQRs() {
+    setQrLoading(true);
+    try {
+      const codes = [];
+      for (const room of filteredRooms) {
+        const key = room.id ?? makeRoomQrId(room.room_number);
+        const nodeId = makeRoomQrId(room.room_number);
+        const label = /^\d+$/.test(String(room.room_number).trim())
+          ? `Room ${room.room_number}`
+          : String(room.room_number);
+        const qr = qrMap[key] || (await generateQRForLocation(nodeId, label, { sizeKey: "door_sticker" }));
+        if (qr?.dataUrl) {
+          codes.push({ ...qr, floor: room.floor });
+        }
+      }
+      if (codes.length === 0) {
+        showToast("No rooms available to print", "error");
+        return;
+      }
+      const opened = openPrintSheet(codes, {
+        sizeKey: "door_sticker",
+        title: "CampusGuide — Allocated Classroom QR Codes",
+      });
+      if (!opened) showToast("Pop-up blocked. Allow pop-ups to print.", "error");
+      else showToast(`Opened print sheet for ${codes.length} rooms.`);
+    } catch {
+      showToast("Failed to prepare print sheet", "error");
     } finally {
       setQrLoading(false);
     }
@@ -195,6 +291,12 @@ export default function ManageClassrooms() {
               All Floors
             </button>
             <button
+              className={`pill-btn ${floorFilter === "0" ? "active" : ""}`}
+              onClick={() => setFloorFilter("0")}
+            >
+              Ground
+            </button>
+            <button
               className={`pill-btn ${floorFilter === "1" ? "active" : ""}`}
               onClick={() => setFloorFilter("1")}
             >
@@ -227,13 +329,24 @@ export default function ManageClassrooms() {
           </select>
         </div>
 
-        <button className="btn-primary-add" onClick={openAddModal}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Add Classroom
-        </button>
+        <div className="toolbar-action-group">
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={handlePrintAllQRs}
+            disabled={qrLoading || filteredRooms.length === 0}
+            title="Print all allocated classroom QR codes"
+          >
+            Print All QRs
+          </button>
+          <button className="btn-primary-add" onClick={openAddModal}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Add Classroom
+          </button>
+        </div>
       </div>
 
       {/* Classroom Table Card */}
@@ -269,6 +382,7 @@ export default function ManageClassrooms() {
                   <tr>
                     <th style={{ width: "60px" }}>ID</th>
                     <th>Room Number</th>
+                    <th>Allocated QR Code</th>
                     <th>Floor</th>
                     <th>Type</th>
                     <th>Capacity</th>
@@ -277,11 +391,39 @@ export default function ManageClassrooms() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRooms.map((room, index) => (
+                  {filteredRooms.map((room, index) => {
+                    const qrKey = room.id ?? makeRoomQrId(room.room_number);
+                    const qr = qrMap[qrKey];
+                    const qrCodeId = makeRoomQrId(room.room_number);
+                    return (
                     <tr key={room.id || index}>
                       <td className="cell-id">{room.id}</td>
                       <td className="cell-room">
                         <span className="room-pill">Room {room.room_number}</span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="admin-qr-cell-btn"
+                          onClick={() => handleShowQR(room)}
+                          title={`Click to view/download QR for Room ${room.room_number}`}
+                        >
+                          {qr?.dataUrl ? (
+                            <img
+                              src={qr.dataUrl}
+                              alt={`QR for Room ${room.room_number}`}
+                              className="admin-qr-thumb"
+                              width={48}
+                              height={48}
+                            />
+                          ) : (
+                            <span className="admin-qr-placeholder">QR</span>
+                          )}
+                          <span className="admin-qr-code-meta">
+                            <strong>{qrCodeId}</strong>
+                            <small>Allocated</small>
+                          </span>
+                        </button>
                       </td>
                       <td>
                         <span className="floor-badge">Floor {room.floor}</span>
@@ -299,7 +441,7 @@ export default function ManageClassrooms() {
                         <div className="action-buttons">
                           <button 
                             className="icon-action-btn qr-btn"
-                            title="Show QR Code"
+                            title="View / Print QR Code"
                             onClick={() => handleShowQR(room)}
                             disabled={qrLoading}
                           >
@@ -339,14 +481,19 @@ export default function ManageClassrooms() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
             {/* Mobile Card View */}
             <div className="classroom-cards mobile-only">
-              {filteredRooms.map((room, index) => (
+              {filteredRooms.map((room, index) => {
+                const qrKey = room.id ?? makeRoomQrId(room.room_number);
+                const qr = qrMap[qrKey];
+                const qrCodeId = makeRoomQrId(room.room_number);
+                return (
                 <div key={room.id || index} className="classroom-card">
                   <div className="classroom-card-header">
                     <span className="room-pill">Room {room.room_number}</span>
@@ -364,6 +511,25 @@ export default function ManageClassrooms() {
                     <div className="classroom-card-row">
                       <span className="cell-muted">{room.building || "Main Block"}</span>
                     </div>
+                    <button
+                      type="button"
+                      className="admin-qr-mobile-row"
+                      onClick={() => handleShowQR(room)}
+                    >
+                      {qr?.dataUrl && (
+                        <img
+                          src={qr.dataUrl}
+                          alt={`QR for Room ${room.room_number}`}
+                          className="admin-qr-thumb"
+                          width={52}
+                          height={52}
+                        />
+                      )}
+                      <span className="admin-qr-code-meta">
+                        <strong>QR ID: {qrCodeId}</strong>
+                        <small>Tap to enlarge, download or print</small>
+                      </span>
+                    </button>
                   </div>
                   <div className="classroom-card-actions">
                     <button 
@@ -404,7 +570,8 @@ export default function ManageClassrooms() {
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -440,9 +607,10 @@ export default function ManageClassrooms() {
                       value={formData.floor}
                       onChange={(e) => setFormData({ ...formData, floor: Number(e.target.value) })}
                     >
-                      <option value={1}>Floor 1 (Ground)</option>
-                      <option value={2}>Floor 2</option>
-                      <option value={3}>Floor 3</option>
+                      <option value={0}>Floor 0 (Ground)</option>
+                      <option value={1}>Floor 1 (First)</option>
+                      <option value={2}>Floor 2 (Second)</option>
+                      <option value={3}>Floor 3 (Third)</option>
                     </select>
                   </div>
 
@@ -508,10 +676,13 @@ export default function ManageClassrooms() {
             </div>
             <div className="modal-body" style={{ textAlign: "center" }}>
               <img src={qrModal.dataUrl} alt={`QR code for ${qrModal.label}`} className="qr-modal-img" />
+              <div className="qr-modal-meta-pill">
+                QR ID: <strong>{qrModal.nodeId}</strong> · Floor {qrModal.floor} · {qrModal.type}
+              </div>
               <p className="qr-modal-url">{qrModal.url}</p>
-              <p className="qr-modal-hint">Students scan this to get directions to this room.</p>
+              <p className="qr-modal-hint">Students &amp; faculty scan this to set {qrModal.label} as their starting location.</p>
             </div>
-            <div className="modal-footer" style={{ justifyContent: "center", gap: "10px" }}>
+            <div className="modal-footer" style={{ justifyContent: "center", gap: "10px", flexWrap: "wrap" }}>
               <button className="btn btn-primary" onClick={downloadQR}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ verticalAlign: "middle", marginRight: "4px" }}>
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -519,6 +690,9 @@ export default function ManageClassrooms() {
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
                 Download PNG
+              </button>
+              <button className="btn btn-outline" onClick={handlePrintSingleQR}>
+                Print Sticker
               </button>
               <button className="btn btn-outline" onClick={() => setQrModal(null)}>Close</button>
             </div>

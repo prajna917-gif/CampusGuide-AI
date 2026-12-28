@@ -9,6 +9,7 @@ import {
   markAllAsRead,
   NOTIF_ICON,
   timeAgo,
+  deleteNotification,
 } from "../services/notificationService";
 import { getEvents, getEventMeta, formatEventDate, formatEventTime } from "../services/eventService";
 
@@ -51,7 +52,13 @@ export default function FacultyDashboard() {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
     );
-    setUnreadCount((c) => Math.max(0, c - 1));
+    // Refetch fresh count from Supabase instead of decrementing locally
+    const { profile } = useAuth();
+    const [, count] = await Promise.all([
+      getNotifications(30, profile?.role),
+      getUnreadCount(profile?.role)
+    ]);
+    setUnreadCount(count);
   }
 
   async function handleMarkAllRead() {
@@ -202,6 +209,14 @@ export default function FacultyDashboard() {
                     <div className="notification-message">{notif.message}</div>
                   </div>
                   <div className="notification-time">{timeAgo(notif.created_at)}</div>
+                  <div className="notification-actions">
+                    <button className="btn-sm btn-outline" onClick={() => handleMarkRead(notif.id)}>
+                      Read
+                    </button>
+                    <button className="btn-sm btn-danger" onClick={() => deleteNotification(notif.id)}>
+                      Delete
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

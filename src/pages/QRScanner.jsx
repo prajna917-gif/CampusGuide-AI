@@ -1,81 +1,109 @@
 ﻿import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { getCampusMapGraph } from "../services/navigationGraph";
+import { resolveQRLocation } from "../utils/qrLocationResolver";
+import { recordScan } from "../services/scanLogService";
 
 export default function QRScannerPage({ onClose, onScanned }) {
-  const [graph, setGraph] = useState(null);
   const [cameraError, setCameraError] = useState("");
-  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const [detected, setDetected] = useState(null); // { locationId, label, floorLabel }
   const videoRef = useRef(null);
-  const streamRef = useRef(null);
+  const controlsRef = useRef(null);
+  const mountedRef = useRef(true);
+  const handledRef = useRef(false);
 
   useEffect(() => {
-    let cancelled = false;
-    getCampusMapGraph()
-      .then((g) => { if (!cancelled) setGraph(g); })
-      .catch(() => { if (!cancelled) setCameraError("Could not load campus map for QR validation."); });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
+    mountedRef.current = true;
+    handledRef.current = false;
     startScanner();
-    return () => stopScanner();
+    return () => {
+      mountedRef.current = false;
+      stopScanner();
+    };
   }, []);
 
   async function startScanner() {
     setCameraError("");
-    setScanning(true);
+    setScanError("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      if (!mountedRef.current || !videoRef.current) return;
+      const reader = new BrowserQRCodeReader();
+      const controls = await reader.decodeFromConstraints(
+        { video: { facingMode: "environment" } },
+        videoRef.current,
+        async (result) => {
+          if (!result || handledRef.current || !mountedRef.current) return;
+          handledRef.current = true;
+          await handleQRResult(result.getText());
+        },
+      );
+      if (!mountedRef.current) {
+        controls?.stop?.();
+        return;
       }
+      controlsRef.current = controls;
     } catch (err) {
       console.error("Camera error:", err);
-      setCameraError("Camera permission denied. You can upload a QR code image instead.");
-      setScanning(false);
+      if (mountedRef.current) {
+        setCameraError("Camera permission denied or unavailable. Upload a QR code image below.");
+      }
     }
   }
 
   function stopScanner() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+    if (controlsRef.current) {
+      try {
+        controlsRef.current.stop();
+      } catch {
+        // ignore stop errors
+      }
+      controlsRef.current = null;
     }
-    setScanning(false);
   }
 
   async function handleFileUpload(e) {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setScanError("");
+    const objectUrl = URL.createObjectURL(file);
     try {
       const { BrowserQRCodeReader } = await import("@zxing/browser");
       const reader = new BrowserQRCodeReader();
-      const result = await reader.decodeFromFile(file);
-      handleQRResult(result.getText());
+      const result = await reader.decodeFromImageUrl(objectUrl);
+      await handleQRResult(result.getText());
     } catch (err) {
       console.error("QR decode error:", err);
-      alert("Could not read QR code. Try again.");
+      setScanError("Could not read a valid QR code from that image. Please try again.");
+      handledRef.current = false;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
   }
 
-  function handleQRResult(text) {
-    if (!graph) return;
+  async function handleQRResult(text) {
     try {
-      let locationId = text.trim();
-      if (text.includes("http")) {
-        const url = new URL(text);
-        locationId = url.searchParams.get("from") || url.searchParams.get("dest") || url.searchParams.get("loc");
+      const resolved = await resolveQRLocation(text);
+      if (!resolved) {
+        setScanError(`Unrecognized QR code: "${text}". Please scan an Admin-generated classroom QR code.`);
+        handledRef.current = false;
+        return;
       }
-      if (locationId && graph.nodes.has(locationId)) {
-        onScanned(locationId);
-      } else {
-        alert(`Unknown location: ${text}. Please use a valid campus QR code.`);
-      }
-    } catch (err) {
-      alert("Invalid QR code format.");
+      stopScanner();
+      setDetected(resolved);
+      recordScan({
+        nodeId: resolved.locationId,
+        nodeLabel: resolved.label,
+      }).catch(() => {});
+
+      setTimeout(() => {
+        if (mountedRef.current) {
+          onScanned?.(resolved);
+        }
+      }, 650);
+    } catch {
+      setScanError("Invalid QR code format.");
+      handledRef.current = false;
     }
   }
 
@@ -83,38 +111,54 @@ export default function QRScannerPage({ onClose, onScanned }) {
     <div className="cg-qr-overlay" onClick={onClose}>
       <div className="cg-qr-modal" onClick={(e) => e.stopPropagation()}>
         <div className="cg-qr-header">
-          <h3>Scan QR Code</h3>
-          <button className="cg-qr-close" onClick={onClose} aria-label="Close">✕</button>
+          <h3>Scan Classroom QR Code</h3>
+          <button type="button" className="cg-qr-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="cg-qr-body">
-          {cameraError ? (
-            <div className="cg-qr-error">
-              <p>{cameraError}</p>
-              <label className="cg-btn cg-btn-primary">
-                Upload QR Image
-                <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} hidden />
-              </label>
+          {detected ? (
+            <div className="cg-qr-detected">
+              <div className="cg-qr-detected-badge">✓ QR Code Detected</div>
+              <h4>{detected.label}</h4>
+              <p>
+                Room QR ID: <strong>{detected.locationId}</strong> · {detected.floorLabel}
+              </p>
+              <small>Redirecting to Find Classroom with your starting location…</small>
             </div>
           ) : (
             <>
-              <div className="cg-qr-scanner-wrapper">
-                <video ref={videoRef} className="cg-qr-video" playsInline muted />
-                {/* Viewfinder overlay with corner brackets */}
-                <div className="cg-qr-viewfinder">
-                  <div className="cg-qr-corner cg-qr-corner-tl"></div>
-                  <div className="cg-qr-corner cg-qr-corner-tr"></div>
-                  <div className="cg-qr-corner cg-qr-corner-bl"></div>
-                  <div className="cg-qr-corner cg-qr-corner-br"></div>
-                  {/* QR pattern hint in center */}
-                  <div className="cg-qr-pattern-hint">
-                    <div className="cg-qr-finder cg-qr-finder-tl"></div>
-                    <div className="cg-qr-finder cg-qr-finder-tr"></div>
-                    <div className="cg-qr-finder cg-qr-finder-bl"></div>
-                    <div className="cg-qr-center-dot"></div>
-                  </div>
+              {cameraError ? (
+                <div className="cg-qr-error">
+                  <p>{cameraError}</p>
                 </div>
+              ) : (
+                <>
+                  <div className="cg-qr-scanner-wrapper">
+                    <video ref={videoRef} className="cg-qr-video" playsInline muted />
+                    <div className="cg-qr-viewfinder">
+                      <div className="cg-qr-corner cg-qr-corner-tl"></div>
+                      <div className="cg-qr-corner cg-qr-corner-tr"></div>
+                      <div className="cg-qr-corner cg-qr-corner-bl"></div>
+                      <div className="cg-qr-corner cg-qr-corner-br"></div>
+                      <div className="cg-qr-pattern-hint">
+                        <div className="cg-qr-finder cg-qr-finder-tl"></div>
+                        <div className="cg-qr-finder cg-qr-finder-tr"></div>
+                        <div className="cg-qr-finder cg-qr-finder-bl"></div>
+                        <div className="cg-qr-center-dot"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="cg-qr-hint">Point camera at the room&apos;s QR sticker to set your starting location</p>
+                </>
+              )}
+
+              {scanError && <div className="cg-qr-scan-err">{scanError}</div>}
+
+              <div className="cg-qr-upload-wrap">
+                <label className="cg-btn cg-btn-primary" style={{ width: "100%" }}>
+                  Upload QR Code Image
+                  <input type="file" accept="image/*" onChange={handleFileUpload} hidden />
+                </label>
               </div>
-              <p className="cg-qr-hint">Align the QR code within the frame</p>
             </>
           )}
         </div>

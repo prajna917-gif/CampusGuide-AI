@@ -160,6 +160,30 @@ export async function markAsRead(notificationId) {
       .update({ is_read: true })
       .eq("id", notificationId);
   } catch {}
+
+  // Also remove from supabase permanently
+  try {
+    await supabase
+      .from("notifications")
+      .delete()
+      .eq("id", notificationId);
+  } catch {}
+}
+
+/**
+ * Delete a notification permanently.
+ */
+export async function deleteNotification(notificationId) {
+  const local = getLocalNotifications();
+  const updated = local.filter((n) => n.id !== notificationId);
+  setLocalNotifications(updated);
+
+  try {
+    await supabase
+      .from("notifications")
+      .delete()
+      .eq("id", notificationId);
+  } catch {}
 }
 
 export async function markAllAsRead(role = null, userId = null) {

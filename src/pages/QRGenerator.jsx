@@ -49,7 +49,8 @@ export default function QRGenerator() {
     }
     setGenerating(true);
     try {
-      const qr = await generateQRForLocation(selectedRoom, `Room ${selectedRoom}`, { sizeKey: "door_sticker" });
+      const displayNum = selectedRoom.replace(/^r_/, "");
+      const qr = await generateQRForLocation(selectedRoom, `Room ${displayNum}`, { sizeKey: "door_sticker" });
       if (qr?.dataUrl) {
         setQrPreview(qr);
         setQrMap((m) => ({ ...m, [selectedRoom]: qr }));

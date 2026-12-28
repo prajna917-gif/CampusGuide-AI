@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import AppLayout from "../components/AppLayout";
-import { getCampusMapGraph } from "../services/navigationGraph";
 import {
   CATC,
   CATN,
@@ -10,8 +9,8 @@ import {
   TCAT,
   buildRouteDetails,
   createCampus3DController,
-  findRoomByParam,
 } from "../services/campus3dModel";
+import { getMergedNavRooms, resolveQRLocation } from "../utils/qrLocationResolver";
 
 const ENTRANCE_ROOM = ROOMS.find((r) => r.id === "f0-entrance") || ROOMS[0];
 
@@ -54,19 +53,21 @@ export default function FindClassroom() {
   const [searchParams] = useSearchParams();
   const [step, setStep] = useState(1); // 1 = search/select, 2 = 3D route view
 
+  const [navRooms, setNavRooms] = useState(ROOMS);
   const [fromId, setFromId] = useState(ENTRANCE_ROOM.id);
   const [toId, setToId] = useState("");
   const [searchText, setSearchText] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
   const [formError, setFormError] = useState("");
-  const [qrScannedLabel, setQrScannedLabel] = useState("");
+  const [scannedRoomInfo, setScannedRoomInfo] = useState(null); // { label, qrId, floorLabel }
 
   // QR Scanner state
-  const [graph, setGraph] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
   const [cameraError, setCameraError] = useState("");
+  const [scanError, setScanError] = useState("");
   const videoRef = useRef(null);
-  const streamRef = useRef(null);
+  const controlsRef = useRef(null);
+  const scannerActiveRef = useRef(false);
 
   // 3D Map route view state (Step 2)
   const canvasRef = useRef(null);
@@ -78,12 +79,12 @@ export default function FindClassroom() {
   const [navBanner, setNavBanner] = useState(null);
 
   const fromRoom = useMemo(
-    () => ROOMS.find((r) => r.id === fromId) || ENTRANCE_ROOM,
-    [fromId],
+    () => navRooms.find((r) => r.id === fromId) || ENTRANCE_ROOM,
+    [navRooms, fromId],
   );
   const toRoom = useMemo(
-    () => ROOMS.find((r) => r.id === toId) || null,
-    [toId],
+    () => navRooms.find((r) => r.id === toId) || null,
+    [navRooms, toId],
   );
 
   const routeDetails = useMemo(() => {
@@ -91,12 +92,14 @@ export default function FindClassroom() {
     return buildRouteDetails(fromRoom, toRoom);
   }, [fromRoom, toRoom]);
 
-  // Preload graph for QR validation compatibility
+  // Load merged rooms (3D building + admin Manage Classrooms)
   useEffect(() => {
     let cancelled = false;
-    getCampusMapGraph()
-      .then((g) => {
-        if (!cancelled) setGraph(g);
+    getMergedNavRooms()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list) && list.length > 0) {
+          setNavRooms(list);
+        }
       })
       .catch(() => {});
     return () => {
@@ -105,46 +108,73 @@ export default function FindClassroom() {
     };
   }, []);
 
-  // Sync URL params (?from=, ?dest=, ?q=)
+  // Sync URL params (?from=, ?dest=, ?q=, ?room=, ?scanned=)
   useEffect(() => {
-    const fromParam = searchParams.get("from");
-    const destParam = searchParams.get("dest");
-    const qParam = searchParams.get("q");
+    let cancelled = false;
 
-    let resolvedFrom = ENTRANCE_ROOM;
-    if (fromParam) {
-      const matchedFrom = findRoomByParam(fromParam);
-      if (matchedFrom) {
-        resolvedFrom = matchedFrom;
-        setFromId(matchedFrom.id);
-        setQrScannedLabel(matchedFrom.n);
-      }
-    }
+    async function applyParams() {
+      const fromParam = searchParams.get("from");
+      const destParam = searchParams.get("dest");
+      const qParam = searchParams.get("q");
+      const roomParam = searchParams.get("room");
 
-    if (destParam) {
-      const matchedDest = findRoomByParam(destParam);
-      if (matchedDest) {
-        setToId(matchedDest.id);
-        setSearchText(matchedDest.n);
-        if (matchedDest.id !== resolvedFrom.id) {
-          setStep(2);
-          setFormError("");
+      let resolvedFrom = ENTRANCE_ROOM;
+      if (fromParam) {
+        const resolved = await resolveQRLocation(fromParam);
+        if (cancelled) return;
+        if (resolved?.room) {
+          resolvedFrom = resolved.room;
+          setFromId(resolved.room.id);
+          setScannedRoomInfo({
+            label: roomParam || resolved.label,
+            qrId: resolved.locationId,
+            floorLabel: resolved.floorLabel,
+          });
+          setStep(1);
+        } else {
+          // Even if not in static list, show what QR code was scanned
+          const fallbackLabel = roomParam || `Room ${fromParam.replace(/^r_/i, "")}`;
+          setScannedRoomInfo({
+            label: fallbackLabel,
+            qrId: fromParam,
+            floorLabel: "Campus",
+          });
         }
       } else {
-        const cleaned = destParam.replace(/^r_/i, "").replace(/[_-]+/g, " ");
-        setSearchText(cleaned);
+        setScannedRoomInfo(null);
+      }
+
+      if (destParam) {
+        const resolvedDest = await resolveQRLocation(destParam);
+        if (cancelled) return;
+        if (resolvedDest?.room) {
+          setToId(resolvedDest.room.id);
+          setSearchText(resolvedDest.room.n);
+          if (resolvedDest.room.id !== resolvedFrom.id) {
+            setStep(2);
+            setFormError("");
+          }
+        } else {
+          const cleaned = destParam.replace(/^r_/i, "").replace(/[_-]+/g, " ");
+          setSearchText(cleaned);
+          setStep(1);
+        }
+      } else if (qParam) {
+        const mapped = QUERY_CATEGORY_MAP[qParam.toLowerCase()];
+        if (mapped) {
+          setActiveCategory(mapped.cat);
+          setSearchText(mapped.text);
+        } else {
+          setSearchText(qParam);
+        }
         setStep(1);
       }
-    } else if (qParam) {
-      const mapped = QUERY_CATEGORY_MAP[qParam.toLowerCase()];
-      if (mapped) {
-        setActiveCategory(mapped.cat);
-        setSearchText(mapped.text);
-      } else {
-        setSearchText(qParam);
-      }
-      setStep(1);
     }
+
+    applyParams();
+    return () => {
+      cancelled = true;
+    };
   }, [searchParams]);
 
   // Initialize / update 3D canvas when on Step 2
@@ -171,7 +201,7 @@ export default function FindClassroom() {
 
   const filteredRooms = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return ROOMS.filter((r) => {
+    return navRooms.filter((r) => {
       if (activeCategory !== "all" && TCAT[r.t] !== activeCategory) return false;
       if (!q) return true;
       const floorName = FN[r.f].toLowerCase();
@@ -182,7 +212,7 @@ export default function FindClassroom() {
         (CATN[TCAT[r.t]] || "").toLowerCase().includes(q)
       );
     });
-  }, [searchText, activeCategory]);
+  }, [navRooms, searchText, activeCategory]);
 
   function handleNavigateToRoom(room) {
     setFormError("");
@@ -214,76 +244,90 @@ export default function FindClassroom() {
     const prevFrom = fromId;
     setFromId(toRoom.id);
     setToId(prevFrom);
-    setQrScannedLabel("");
+    setScannedRoomInfo(null);
     setFormError("");
   }
 
   async function startQRScanner() {
     setCameraError("");
+    setScanError("");
     setShowScanner(true);
+    scannerActiveRef.current = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      const { BrowserQRCodeReader } = await import("@zxing/browser");
+      if (!scannerActiveRef.current || !videoRef.current) return;
+      const reader = new BrowserQRCodeReader();
+      const controls = await reader.decodeFromConstraints(
+        { video: { facingMode: "environment" } },
+        videoRef.current,
+        async (result) => {
+          if (!result || !scannerActiveRef.current) return;
+          scannerActiveRef.current = false;
+          await handleQRResult(result.getText());
+        },
+      );
+      if (!scannerActiveRef.current) {
+        controls?.stop?.();
+        return;
       }
+      controlsRef.current = controls;
     } catch (err) {
       console.error("Camera error:", err);
-      setCameraError("Camera permission denied. Upload a QR image or choose your location manually.");
+      setCameraError("Camera permission denied or unavailable. Upload a QR image below.");
     }
   }
 
   function stopQRScanner() {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+    scannerActiveRef.current = false;
+    if (controlsRef.current) {
+      try {
+        controlsRef.current.stop();
+      } catch {
+        // ignore
+      }
+      controlsRef.current = null;
     }
     setShowScanner(false);
   }
 
   async function handleFileUpload(e) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    setScanError("");
+    const objectUrl = URL.createObjectURL(file);
     try {
       const { BrowserQRCodeReader } = await import("@zxing/browser");
       const reader = new BrowserQRCodeReader();
-      const result = await reader.decodeFromFile(file);
-      handleQRResult(result.getText());
+      const result = await reader.decodeFromImageUrl(objectUrl);
+      await handleQRResult(result.getText());
     } catch (err) {
       console.error("QR decode error:", err);
-      setCameraError("Could not read QR code. Please try another image.");
+      setScanError("Could not read QR code from image. Try again.");
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
   }
 
-  function handleQRResult(text) {
+  async function handleQRResult(text) {
     try {
-      let locationId = text.trim();
-      if (text.includes("http")) {
-        const url = new URL(text);
-        locationId =
-          url.searchParams.get("from") ||
-          url.searchParams.get("dest") ||
-          url.searchParams.get("loc") ||
-          "";
-      }
-      let matched = findRoomByParam(locationId);
-      if (!matched && graph?.nodes?.has(locationId)) {
-        const node = graph.nodes.get(locationId);
-        matched = findRoomByParam(node.label);
-      }
-      if (matched) {
-        setFromId(matched.id);
-        setQrScannedLabel(matched.n);
+      const resolved = await resolveQRLocation(text);
+      if (resolved?.room) {
+        setFromId(resolved.room.id);
+        setScannedRoomInfo({
+          label: resolved.label,
+          qrId: resolved.locationId,
+          floorLabel: resolved.floorLabel,
+        });
         setFormError("");
         stopQRScanner();
       } else {
-        setCameraError(`Unknown location "${locationId}". Please scan a valid campus QR code.`);
+        setScanError(`Unknown location: "${text}". Please scan a valid classroom QR code.`);
+        scannerActiveRef.current = true;
       }
     } catch {
-      setCameraError("Invalid QR code format.");
+      setScanError("Invalid QR code format.");
+      scannerActiveRef.current = true;
     }
   }
 
@@ -311,6 +355,29 @@ export default function FindClassroom() {
   return (
     <AppLayout title="Find Classroom" subtitle="3D building route & turn-by-turn directions">
       <div className="cg-fc-page">
+        {scannedRoomInfo && (
+          <div className="cg-fc-qr-banner" role="status">
+            <div className="cg-fc-qr-banner-icon">📷</div>
+            <div className="cg-fc-qr-banner-body">
+              <strong>
+                QR Code Scanned: {scannedRoomInfo.label} ({scannedRoomInfo.qrId})
+              </strong>
+              <span>
+                {scannedRoomInfo.floorLabel} · Set as your starting (&ldquo;From&rdquo;) location.
+                {step === 1 ? " Choose your destination below." : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="cg-fc-qr-banner-clear"
+              onClick={() => setScannedRoomInfo(null)}
+              aria-label="Dismiss scanned QR notice"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {step === 1 && (
           <>
             <form className="cg-fc-card" onSubmit={handleSubmit}>
@@ -324,11 +391,11 @@ export default function FindClassroom() {
                       value={fromId}
                       onChange={(e) => {
                         setFromId(e.target.value);
-                        setQrScannedLabel("");
+                        setScannedRoomInfo(null);
                         setFormError("");
                       }}
                     >
-                      {ROOMS.map((room) => (
+                      {navRooms.map((room) => (
                         <option key={room.id} value={room.id}>
                           {room.n} ({FN[room.f]} floor)
                         </option>
@@ -343,8 +410,10 @@ export default function FindClassroom() {
                       Scan QR
                     </button>
                   </div>
-                  {qrScannedLabel && (
-                    <span className="cg-fc-scanned-tag">QR detected: {qrScannedLabel}</span>
+                  {scannedRoomInfo && (
+                    <span className="cg-fc-scanned-tag">
+                      Starting from scanned QR: {scannedRoomInfo.label} ({scannedRoomInfo.qrId})
+                    </span>
                   )}
                 </div>
 
@@ -373,7 +442,7 @@ export default function FindClassroom() {
                     }}
                   >
                     <option value="">Choose classroom, lab, or office…</option>
-                    {ROOMS.map((room) => (
+                    {navRooms.map((room) => (
                       <option key={room.id} value={room.id}>
                         {room.n} ({FN[room.f]} floor)
                       </option>
@@ -399,7 +468,7 @@ export default function FindClassroom() {
               <input
                 type="search"
                 className="cg-fc-search"
-                placeholder="Search 301, 405, CSE Lab, Library, Auditorium, HOD…"
+                placeholder="Search 204, 301, 405, CSE Lab, Library, Auditorium, HOD…"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
               />
@@ -624,16 +693,6 @@ export default function FindClassroom() {
                 {cameraError ? (
                   <div className="scanner-error">
                     <p>{cameraError}</p>
-                    <label className="btn btn-primary">
-                      Upload QR Image
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        onChange={handleFileUpload}
-                        hidden
-                      />
-                    </label>
                   </div>
                 ) : (
                   <>
@@ -644,6 +703,18 @@ export default function FindClassroom() {
                     </p>
                   </>
                 )}
+                {scanError && <div className="cg-qr-scan-err" style={{ marginTop: "10px" }}>{scanError}</div>}
+                <div style={{ marginTop: "12px", textAlign: "center" }}>
+                  <label className="btn btn-primary" style={{ width: "100%", display: "inline-block", textAlign: "center", cursor: "pointer" }}>
+                    Upload QR Image
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileUpload}
+                      hidden
+                    />
+                  </label>
+                </div>
               </div>
             </div>
           </div>

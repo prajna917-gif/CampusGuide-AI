@@ -9,7 +9,7 @@ import {
  * and in-app links can never drift apart.
  */
 export function buildLocationUrl(locationId, baseUrl = window.location.origin) {
-  return `${baseUrl}/student/map?from=${encodeURIComponent(locationId)}`;
+  return `${baseUrl}/find-classroom?from=${encodeURIComponent(locationId)}`;
 }
 
 /**
