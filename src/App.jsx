@@ -31,6 +31,7 @@ import ManageClassRepresentatives from "./pages/ManageClassRepresentatives";
 import RequestChange from "./pages/RequestChange";
 import ManageRoomRequests from "./pages/ManageRoomRequests";
 import FacultyManageNotification from "./pages/FacultyManageNotification";
+import FacultyRoomRequests from "./pages/FacultyRoomRequests";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
 
@@ -60,6 +61,7 @@ export default function App() {
       <Route path="/faculty/timetable" element={<ProtectedRoute allow={["faculty"]}><Timetable /></ProtectedRoute>} />
       <Route path="/faculty/request-change" element={<ProtectedRoute allow={["faculty"]}><RequestChange /></ProtectedRoute>} />
       <Route path="/faculty/manage-notification" element={<ProtectedRoute allow={["faculty"]}><FacultyManageNotification /></ProtectedRoute>} />
+      <Route path="/faculty/requests" element={<ProtectedRoute allow={["faculty"]}><FacultyRoomRequests /></ProtectedRoute>} />
 
       <Route path="/admin" element={<ProtectedRoute allow={["admin"]}><AdminDashboard /></ProtectedRoute>} />
       <Route path="/admin/classrooms" element={<ProtectedRoute allow={["admin"]}><ManageClassrooms /></ProtectedRoute>} />

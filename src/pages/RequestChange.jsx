@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import AppLayout from "../components/AppLayout";
+import { useAuth } from "../context/AuthContext";
 import { submitShiftRequest } from "../services/timetableService";
-import { addRoomRequest } from "./ManageRoomRequests";
+import { createRoomRequest } from "../services/roomRequestService";
 
 export default function RequestChange() {
+  const { profile } = useAuth();
   const [selectedClass] = useState({
     subject: "DBMS",
     currentRoom: "Room 204",
@@ -14,9 +16,12 @@ export default function RequestChange() {
   const [reason, setReason] = useState("");
   const [toast, setToast] = useState({ message: "", type: "" });
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
+    setBusy(true);
+
     submitShiftRequest({
       subject: selectedClass.subject,
       oldRoom: selectedClass.currentRoom,
@@ -25,23 +30,25 @@ export default function RequestChange() {
       reason: reason || "Classroom shift requested by faculty",
     });
 
-    // Send request to admin (pending approval) - no student notification yet
     try {
-      addRoomRequest({
+      await createRoomRequest({
+        faculty_id: profile?.id,
         subject: selectedClass.subject,
-        oldRoom: selectedClass.currentRoom,
-        newRoom: newRoom,
+        old_room: selectedClass.currentRoom,
+        new_room: newRoom,
         time: selectedClass.time,
         reason: reason || "Classroom shift requested by faculty",
-        faculty: "Faculty",
+        status: "pending",
       });
-    } catch {}
+    } catch {
+      setToast({ message: "Failed to submit request. Try again.", type: "error" });
+      setBusy(false);
+      return;
+    }
 
+    setBusy(false);
     setIsSubmitted(true);
-    setToast({
-      message: `Room change request submitted to admin for approval.`,
-      type: "success",
-    });
+    setToast({ message: "Room change request submitted to admin for approval.", type: "success" });
   }
 
   return (
@@ -53,7 +60,6 @@ export default function RequestChange() {
       )}
 
       <div className="request-change-container">
-        {/* Current Class Details Card (Matching Screen 6) */}
         <div className="current-class-card">
           <div className="card-badge-title">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -63,7 +69,6 @@ export default function RequestChange() {
             </svg>
             <span>Current Class Details</span>
           </div>
-
           <div className="details-grid">
             <div className="detail-row">
               <span className="detail-label">Subject</span>
@@ -79,16 +84,10 @@ export default function RequestChange() {
             </div>
           </div>
         </div>
-
-        {/* Change Request Form (Matching Screen 6) */}
         <form onSubmit={handleSubmit} className="shift-form-card">
           <div className="form-group">
             <label className="field-title">Select New Room <span className="field-sub">(from available rooms)</span></label>
-            <select
-              value={newRoom}
-              onChange={(e) => setNewRoom(e.target.value)}
-              className="styled-room-select"
-            >
+            <select value={newRoom} onChange={(e) => setNewRoom(e.target.value)} className="styled-room-select" disabled={busy}>
               <option value="Room 203">Room 203 (Floor 2 - Vacant)</option>
               <option value="Room 201">Room 201 (Floor 2 - Vacant)</option>
               <option value="Room 205">Room 205 (Floor 2 - Vacant)</option>
@@ -97,20 +96,12 @@ export default function RequestChange() {
               <option value="Lab 2">Lab 2 (Floor 2 - Vacant)</option>
             </select>
           </div>
-
           <div className="form-group">
             <label className="field-title">Reason <span className="field-sub">(optional)</span></label>
-            <textarea
-              rows="4"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Room 204 is not available due to maintenance."
-              className="styled-textarea"
-            />
+            <textarea rows="4" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Room 204 is not available due to maintenance." className="styled-textarea" disabled={busy} />
           </div>
-
-          <button type="submit" className="submit-request-btn">
-            {isSubmitted ? "Submit Another Request" : "Submit Request"}
+          <button type="submit" className="submit-request-btn" disabled={busy}>
+            {busy ? "Submittingâ€¦" : isSubmitted ? "Submit Another Request" : "Submit Request"}
           </button>
         </form>
       </div>

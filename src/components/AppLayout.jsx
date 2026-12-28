@@ -95,6 +95,7 @@ export default function AppLayout({ children, title, subtitle, hideBottomNav = f
     { label: "My Timetable", path: role === "faculty" ? "/faculty/timetable" : "/student/timetable", icon: "calendar" },
     { label: "Faculty Directory", path: "/profile", icon: "users" },
     { role: "faculty", label: "Manage Notification", path: "/faculty/manage-notification", icon: "alert" },
+    { role: "faculty", label: "My Room Requests", path: "/faculty/requests", icon: "clock" },
     { label: "Request Classroom Change", path: role === "faculty" ? "/faculty/request-change" : "/notifications", icon: "alert" },
     { label: "Room Shift Alerts", path: "/notifications", icon: "alert" },
     { label: "AI Guide", path: "/chat", icon: "spark" },

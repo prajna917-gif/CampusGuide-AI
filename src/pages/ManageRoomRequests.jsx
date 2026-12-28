@@ -1,71 +1,64 @@
 import { useState, useEffect } from "react";
 import AdminLayout from "../components/AdminLayout";
+import { getRoomRequests, updateRoomRequestStatus } from "../services/roomRequestService";
 import { postNotification } from "../services/notificationService";
-
-const STORAGE_KEY = "campusguide_room_requests";
-
-function loadRequests() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  } catch {
-    return [];
-  }
-}
-
-function saveRequests(list) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch {}
-}
-
-export function addRoomRequest(req) {
-  const list = loadRequests();
-  list.unshift({ ...req, id: `req-${Date.now()}`, status: "pending", created_at: new Date().toISOString() });
-  saveRequests(list);
-}
 
 export default function ManageRoomRequests() {
   const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => { setItems(loadRequests()); }, []);
+  useEffect(() => { loadRequests(); }, []);
+
+  async function loadRequests() {
+    setLoading(true);
+    try { setItems(await getRoomRequests()); } catch (err) { console.error(err); }
+    finally { setLoading(false); }
+  }
 
   async function handleApprove(req) {
-    const list = loadRequests().map((r) => (r.id === req.id ? { ...r, status: "approved" } : r));
-    saveRequests(list);
-    setItems(list);
+    const updated = await updateRoomRequestStatus(req.id, "approved");
+    setItems((prev) => prev.map((r) => (r.id === req.id ? updated : r)));
 
     try {
       await postNotification({
         title: "Room Change Approved",
-        message: `Your request to move ${req.subject} from ${req.oldRoom} to ${req.newRoom} (${req.time}) was approved.`,
+        message: `Your request to move ${req.subject} from ${req.old_room} to ${req.new_room} (${req.time}) was approved.`,
         type: "success",
         role: "faculty",
+        userId: req.faculty_id,
       });
     } catch {}
     try {
       await postNotification({
         title: "Classroom Changed",
-        message: `${req.subject} (${req.time}) moved from ${req.oldRoom} to ${req.newRoom}.`,
+        message: `${req.subject} (${req.time}) moved from ${req.old_room} to ${req.new_room}.`,
         type: "room_change",
         role: "student",
       });
     } catch {}
   }
 
-  function handleReject(req) {
-    const list = loadRequests().map((r) => (r.id === req.id ? { ...r, status: "rejected" } : r));
-    saveRequests(list);
-    setItems(list);
-    postNotification({
-      title: "Room Change Rejected",
-      message: `Your request to move ${req.subject} from ${req.oldRoom} to ${req.newRoom} (${req.time}) was rejected.`,
-      type: "warning",
-      role: "faculty",
-    }).catch(() => {});
+  async function handleReject(req) {
+    const updated = await updateRoomRequestStatus(req.id, "rejected");
+    setItems((prev) => prev.map((r) => (r.id === req.id ? updated : r)));
+
+    try {
+      await postNotification({
+        title: "Room Change Rejected",
+        message: `Your request to move ${req.subject} from ${req.old_room} to ${req.new_room} (${req.time}) was rejected.`,
+        type: "warning",
+        role: "faculty",
+        userId: req.faculty_id,
+      });
+    } catch {}
   }
 
   return (
     <AdminLayout title="Request Room" subtitle="Approve or reject faculty room change requests">
       <div className="manage-page">
-        {items.length === 0 ? (
+        {loading ? (
+          <div className="loading-state"><div className="spinner" /><p className="muted">Loadingâ€¦</p></div>
+        ) : items.length === 0 ? (
           <div className="cg-empty">No room change requests yet.</div>
         ) : (
           <div className="manage-table-wrapper">
@@ -86,8 +79,8 @@ export default function ManageRoomRequests() {
                 {items.map((r) => (
                   <tr key={r.id}>
                     <td>{r.subject}</td>
-                    <td>{r.oldRoom}</td>
-                    <td>{r.newRoom}</td>
+                    <td>{r.old_room}</td>
+                    <td>{r.new_room}</td>
                     <td>{r.time}</td>
                     <td className="cell-truncate">{r.reason || "—"}</td>
                     <td>{r.status}</td>
