@@ -92,14 +92,39 @@ export default function ManageClassRepresentatives() {
                   <thead><tr><th>Class group</th><th>Students</th><th>Class representative</th></tr></thead>
                   <tbody>{visibleGroups.map((group) => {
                     const options = studentsByGroup[`${group.year}|${String(group.branch).toUpperCase()}|${String(group.section).toUpperCase()}|${group.semester}`] || [];
+                    const crStudent = options.find((s) => s.id === group.cr_id);
                     return <tr key={group.id}>
                       <td><strong>{formatGroup(group)}</strong><div className="cell-muted">Status: {group.class_status === "has_class" ? "Class scheduled" : "Empty"}</div></td>
                       <td>{options.length}</td>
                       <td>
-                        <select value={group.cr_id || ""} disabled={savingId === group.id} onChange={(event) => handleAssign(group, event.target.value)}>
-                          <option value="">No CR assigned</option>
-                          {options.map((student) => <option key={student.id} value={student.id}>{student.name || student.email} {student.usn ? `(${student.usn})` : ""}</option>)}
-                        </select>
+                        {options.length > 0 ? (
+                          <div className="cr-actions">
+                            <span className="cr-student-name">{crStudent ? crStudent.name : "No CR assigned"}</span>
+                            {crStudent ? (
+                              <span className="cr-status-badge" style={{ marginLeft: "8px", background: "#e2e8f0", color: "#64748b", padding: "4px 8px", borderRadius: "4px", fontSize: "0.7rem" }}>CR</span>
+                            ) : null}
+                            <select onChange={(event) => handleAssign(group, event.target.value)} disabled={savingId === group.id}>
+                              <option value="">Select student</option>
+                              {options.map((student) => <option key={student.id} value={student.id}>{student.name || student.email} {student.usn ? `(${student.usn})` : ""}</option>)}
+                            </select>
+                            <button
+                              className="cr-grant-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const firstStudent = options[0];
+                                if (firstStudent) {
+                                  handleAssign(group, firstStudent.id);
+                                }
+                              }}
+                              disabled={savingId === group.id || options.length === 0}
+                              style={{ marginLeft: "8px", background: "#3b6cf6", color: "#fff", border: "none", padding: "6px 12px", borderRadius: "6px", fontSize: "0.8rem", cursor: options.length > 0 ? "pointer" : "default" }}
+                            >
+                              Grant
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="cr-no-students">No students</span>
+                        )}
                       </td>
                     </tr>;
                   })}</tbody>
